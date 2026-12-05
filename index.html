@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stealth Session Processor - Multi-Session</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 40px 20px;
+      text-align: center;
+    }
+
+    .header h1 {
+      font-size: 32px;
+      margin-bottom: 8px;
+    }
+
+    .header p {
+      font-size: 14px;
+      opacity: 0.9;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 0;
+      border-bottom: 2px solid #e0e0e0;
+      margin-bottom: 30px;
+      background: white;
+      border-radius: 12px 12px 0 0;
+      overflow: hidden;
+    }
+
+    .tab-btn {
+      padding: 16px 24px;
+      border: none;
+      background: white;
+      color: #666;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+
+    .tab-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .tab-content {
+      display: none;
+      background: white;
+      border-radius: 0 0 12px 12px;
+      padding: 40px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    h2 {
+      font-size: 24px;
+      margin-bottom: 10px;
+      color: #333;
+    }
+
+    .subtitle {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+
+    .info-box {
+      background: #e3f2fd;
+      border-left: 4px solid #667eea;
+      padding: 16px;
+      border-radius: 4px;
+      margin-bottom: 24px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #1976d2;
+    }
+
+    .info-box strong {
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    /* Session Setup Styles */
+    .session-container {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 768px) {
+      .session-container {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .session-card {
+      background: #f5f5f5;
+      border-radius: 8px;
+      padding: 24px;
+      border: 2px solid #e0e0e0;
+      transition: all 0.3s;
+    }
+
+    .session-card.saved {
+      border-color: #4CAF50;
+      background: #f1f8f4;
+    }
+
+    .session-card h3 {
+      margin-top: 0;
+      margin-bottom: 16px;
+      font-size: 16px;
+      color: #333;
+    }
+
+    .session-label {
+      font-size: 11px;
+      color: #999;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .session-input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 12px;
+      margin-bottom: 16px;
+      box-sizing: border-box;
+    }
+
+    .session-input:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .session-buttons {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .session-buttons button {
+      flex: 1;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .btn-open {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+
+    .btn-open:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-open:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-clear {
+      background: #f0f0f0;
+      color: #333;
+      border: 1px solid #e0e0e0;
+    }
+
+    .btn-clear:hover {
+      background: #e0e0e0;
+    }
+
+    .session-status {
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .session-status.empty {
+      background: #fff3e0;
+      color: #e65100;
+    }
+
+    .session-status.opening {
+      background: #e3f2fd;
+      color: #1976d2;
+    }
+
+    .session-status.saved {
+      background: #e8f5e9;
+      color: #2e7d32;
+    }
+
+    /* Batch Processing Styles */
+    .saved-sessions-info {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 768px) {
+      .saved-sessions-info {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .session-info-card {
+      background: #f5f5f5;
+      border-radius: 8px;
+      padding: 16px;
+      border: 1px solid #e0e0e0;
+    }
+
+    .session-info-card.ready {
+      border-color: #4CAF50;
+      background: #f1f8f4;
+    }
+
+    .session-info-card h4 {
+      margin: 0 0 8px 0;
+      font-size: 13px;
+      color: #333;
+    }
+
+    .session-info-card p {
+      margin: 4px 0;
+      font-size: 12px;
+      color: #666;
+      word-break: break-all;
+    }
+
+    .session-info-card .status-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-top: 8px;
+    }
+
+    .status-badge.ready {
+      background: #4CAF50;
+      color: white;
+    }
+
+    .status-badge.empty {
+      background: #ccc;
+      color: white;
+    }
+
+    .progress-stats {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+      margin: 24px 0;
+    }
+
+    @media (max-width: 768px) {
+      .progress-stats {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .stat-box {
+      background: white;
+      border-radius: 6px;
+      padding: 12px;
+      text-align: center;
+      border: 1px solid #e0e0e0;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #999;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: 24px;
+      font-weight: 600;
+      color: #333;
+    }
+
+    .stat-value.session1 {
+      color: #667eea;
+    }
+
+    .stat-value.session2 {
+      color: #764ba2;
+    }
+
+    .stat-value.success {
+      color: #4CAF50;
+    }
+
+    .stat-value.error {
+      color: #f44336;
+    }
+
+    .progress-bar {
+      background: #e0e0e0;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    .progress-fill {
+      background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+      height: 100%;
+      width: 0%;
+      transition: width 0.3s;
+    }
+
+    .console-output {
+      background: #1e1e1e;
+      color: #d4d4d4;
+      border-radius: 8px;
+      padding: 16px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      max-height: 300px;
+      overflow-y: auto;
+      margin-top: 24px;
+    }
+
+    .console-line {
+      margin: 4px 0;
+      word-break: break-word;
+    }
+
+    .console-line.success {
+      color: #4ec9b0;
+    }
+
+    .console-line.error {
+      color: #f48771;
+    }
+
+    .console-line.info {
+      color: #9cdcfe;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #f0f0f0;
+      color: #333;
+      border: 1px solid #e0e0e0;
+    }
+
+    .btn-secondary:hover {
+      background: #e0e0e0;
+    }
+
+    .btn-danger {
+      background: #f44336;
+      color: white;
+    }
+
+    .btn-danger:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(244, 67, 54, 0.3);
+    }
+
+    .action-buttons {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+      margin-top: 24px;
+      flex-wrap: wrap;
+    }
+
+    .action-buttons .btn {
+      margin: 0;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .data-table {
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #e0e0e0;
+      margin-top: 24px;
+    }
+
+    .table-header {
+      background: #f5f5f5;
+      padding: 16px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 12px 16px;
+      text-align: left;
+      font-size: 13px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    th {
+      background: #f5f5f5;
+      font-weight: 600;
+      color: #333;
+    }
+
+    tr:hover {
+      background: #fafafa;
+    }
+
+    .session-badge {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      text-align: center;
+      line-height: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      color: white;
+    }
+
+    .session-badge.s1 {
+      background: #667eea;
+    }
+
+    .session-badge.s2 {
+      background: #764ba2;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🔐 Stealth Session Processor</h1>
+    <p>Multi-Session Batch Email Management</p>
+  </div>
+
+  <div class="container">
+    <!-- Tab Navigation -->
+    <div class="tabs">
+      <button class="tab-btn active" data-phase="0">📧 Phase 0: Gmail</button>
+      <button class="tab-btn" data-phase="1" disabled>📄 Phase 1: Upload</button>
+      <button class="tab-btn" data-phase="2" disabled>📋 Phase 2: Preview</button>
+      <button class="tab-btn" data-phase="3a" disabled>⚙️ Phase 3A: Setup</button>
+      <button class="tab-btn" data-phase="3b" disabled>🔄 Phase 3B: Batch</button>
+    </div>
+
+    <!-- Phase 0: Gmail Session Capture -->
+    <div class="tab-content active" id="phase-0">
+      <h2>📧 Gmail Session Setup</h2>
+      <p class="subtitle">Capture your Gmail login for reuse (optional - faster than multi-session)</p>
+
+      <div class="info-box">
+        <strong>✓ How it works:</strong>
+        1. Start Chrome with debugging enabled<br>
+        2. Log into Gmail manually<br>
+        3. Click "Capture Session"<br>
+        4. Session saved for 14 days<br>
+        5. Use for unlimited batch processing!
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr; gap: 24px; margin-bottom: 24px;">
+        <!-- Open Gmail -->
+        <div style="background: #f5f5f5; border-radius: 8px; padding: 24px; border: 2px solid #e0e0e0;">
+          <h3>Step 1: Start Chrome with Debugging</h3>
+          <p style="color: #666; margin-bottom: 16px; font-size: 13px;">
+            Run this command in terminal:
+          </p>
+          <code style="background: #1e1e1e; color: #d4d4d4; padding: 12px; border-radius: 6px; display: block; margin-bottom: 16px; font-family: monospace; font-size: 12px; overflow-x: auto;">
+Mac: open -a "Google Chrome" --args --remote-debugging-port=9222<br>
+Windows: "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222<br>
+Linux: google-chrome --remote-debugging-port=9222
+          </code>
+          <p style="color: #999; font-size: 12px;">
+            Then manually log into Gmail in that Chrome window
+          </p>
+        </div>
+
+        <!-- Capture Session -->
+        <div style="background: #f5f5f5; border-radius: 8px; padding: 24px; border: 2px solid #e0e0e0;">
+          <h3>Step 2: Capture Session</h3>
+          <p style="color: #666; margin-bottom: 16px; font-size: 13px;">
+            When logged in, click to capture
+          </p>
+          <button class="btn btn-primary" id="captureGmailSessionBtn">
+            💾 Capture Gmail Session
+          </button>
+          <p style="margin-top: 12px; color: #999; font-size: 12px;">
+            Will capture cookies, tokens, and all auth data
+          </p>
+        </div>
+
+        <!-- Session Status -->
+        <div style="background: #f5f5f5; border-radius: 8px; padding: 24px; border: 2px solid #e0e0e0;">
+          <h3>📊 Session Status</h3>
+          <div id="gmailSessionStatus" style="color: #999; padding: 12px; background: white; border-radius: 6px; border: 1px solid #e0e0e0;">
+            Checking...
+          </div>
+          <button class="btn btn-secondary" id="deleteGmailSessionBtn" style="margin-top: 12px; display: none; width: 100%;">
+            🗑️ Delete Session
+          </button>
+        </div>
+      </div>
+
+      <div class="console-output" id="phase0Console"></div>
+
+      <div class="action-buttons">
+        <button class="btn btn-secondary" id="skipGmailBtn">Skip Gmail (Use Multi-Session)</button>
+        <button class="btn btn-primary" id="continueFromGmailBtn" disabled>Continue → Phase 1</button>
+      </div>
+    </div>
+
+    <!-- Phase 1: Upload Excel -->
+    <div class="tab-content" id="phase-1">
+      <h2>📄 Upload Excel File</h2>
+      <p class="subtitle">Select your Excel file containing email data</p>
+
+      <div class="info-box">
+        <strong>✓ Required columns in your Excel file:</strong>
+        • <code>email</code> - Original email address<br>
+        • <code>new_domain_email</code> - New domain email address
+      </div>
+
+      <div style="border: 2px dashed #667eea; border-radius: 12px; padding: 60px 20px; text-align: center; background: #fafafa; cursor: pointer;" id="uploadArea">
+        <div style="font-size: 48px; margin-bottom: 16px;">📁</div>
+        <h3 style="margin-bottom: 8px; color: #333;">Drop your Excel file here</h3>
+        <p style="color: #666; margin-bottom: 20px; font-size: 13px;">or</p>
+        <button class="btn btn-primary" id="chooseFileBtn">Choose File</button>
+        <input type="file" id="fileInput" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+      </div>
+
+      <div id="fileInfo" style="background: #f5f5f5; border-radius: 8px; padding: 20px; margin-top: 24px; display: none;">
+        <div style="display: flex; gap: 20px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #e0e0e0;">
+          <div style="flex: 1;">
+            <div class="session-label">File Name</div>
+            <div style="font-size: 16px; font-weight: 600; color: #333;" id="infoFileName">-</div>
+          </div>
+          <div style="flex: 1;">
+            <div class="session-label">Rows Found</div>
+            <div style="font-size: 16px; font-weight: 600; color: #4CAF50;" id="infoRowCount">-</div>
+          </div>
+          <div style="flex: 1;">
+            <div class="session-label">Status</div>
+            <div style="font-size: 16px; font-weight: 600; color: #4CAF50;">✅ Valid</div>
+          </div>
+        </div>
+        <div class="action-buttons">
+          <button class="btn btn-secondary" id="changeFileBtn">Change File</button>
+          <button class="btn btn-primary" id="nextPhase2Btn">Next → Phase 2</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Phase 2: Preview Data -->
+    <div class="tab-content" id="phase-2">
+      <h2>📋 Review Data</h2>
+      <p class="subtitle">Preview your email data before setting up sessions</p>
+
+      <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 24px;">
+        <div class="stat-box">
+          <div class="session-label">File</div>
+          <div class="stat-value" id="summaryFile">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="session-label">Total Rows</div>
+          <div class="stat-value" id="summaryRows">-</div>
+        </div>
+      </div>
+
+      <div class="data-table">
+        <div class="table-header">
+          <h4 style="margin: 0;">Email Records (first 10)</h4>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 40px">#</th>
+              <th>Email</th>
+              <th>New Domain Email</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+          </tbody>
+        </table>
+      </div>
+
+      <div class="action-buttons">
+        <button class="btn btn-secondary" id="backPhase1Btn">← Back</button>
+        <button class="btn btn-primary" id="nextPhase3aBtn">Next → Phase 3A</button>
+      </div>
+    </div>
+
+    <!-- Phase 3A: Setup Sessions -->
+    <div class="tab-content" id="phase-3a">
+      <h2>⚙️ Setup Sessions</h2>
+      <p class="subtitle">Create and save 2 login sessions (do this once)</p>
+
+      <div class="info-box">
+        <strong>✓ How it works:</strong>
+        1. Paste URL for Session 1 (e.g., Site A login page)<br>
+        2. Click "Open Session 1" → You manually log in<br>
+        3. Click "Save Session 1" button in browser → Session saved<br>
+        4. Repeat for Session 2<br>
+        5. Once saved, sessions persist for 2 weeks!
+      </div>
+
+      <div class="session-container">
+        <!-- Session 1 -->
+        <div class="session-card" id="sessionCard1">
+          <h3>Session 1 - Site A</h3>
+          <div class="session-label">URL</div>
+          <input type="url" class="session-input" id="sessionUrl1" placeholder="https://siteA.com/login">
+          <div class="session-buttons">
+            <button class="session-buttons button btn-open" id="openSession1">Open Session 1</button>
+            <button class="session-buttons button btn-clear" id="clearSession1">Clear</button>
+          </div>
+          <div class="session-status empty" id="sessionStatus1">
+            ⏳ Waiting for setup...
+          </div>
+        </div>
+
+        <!-- Session 2 -->
+        <div class="session-card" id="sessionCard2">
+          <h3>Session 2 - Site B</h3>
+          <div class="session-label">URL</div>
+          <input type="url" class="session-input" id="sessionUrl2" placeholder="https://siteB.com/login">
+          <div class="session-buttons">
+            <button class="session-buttons button btn-open" id="openSession2">Open Session 2</button>
+            <button class="session-buttons button btn-clear" id="clearSession2">Clear</button>
+          </div>
+          <div class="session-status empty" id="sessionStatus2">
+            ⏳ Waiting for setup...
+          </div>
+        </div>
+      </div>
+
+      <div class="console-output" id="phase3aConsole"></div>
+
+      <div class="action-buttons">
+        <button class="btn btn-secondary" id="backPhase2Btn">← Back</button>
+        <button class="btn btn-primary" id="nextPhase3bBtn" disabled>Next → Phase 3B</button>
+      </div>
+    </div>
+
+    <!-- Phase 3B: Batch Processing -->
+    <div class="tab-content" id="phase-3b">
+      <h2>🔄 Batch Processing</h2>
+      <p class="subtitle">Process emails using saved sessions</p>
+
+      <div style="margin-bottom: 24px;">
+        <h3 style="font-size: 16px; margin-bottom: 16px; color: #333;">📊 Saved Sessions</h3>
+        <div class="saved-sessions-info">
+          <div class="session-info-card" id="sessionInfo1">
+            <h4>✅ Session 1</h4>
+            <p id="sessionInfo1Url">Not saved</p>
+            <p id="sessionInfo1Date" style="font-size: 11px; color: #999;"></p>
+            <span class="status-badge empty">Not Ready</span>
+          </div>
+          <div class="session-info-card" id="sessionInfo2">
+            <h4>✅ Session 2</h4>
+            <p id="sessionInfo2Url">Not saved</p>
+            <p id="sessionInfo2Date" style="font-size: 11px; color: #999;"></p>
+            <span class="status-badge empty">Not Ready</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="progressSection" style="display: none; background: #f5f5f5; border-radius: 8px; padding: 24px; margin-bottom: 24px;">
+        <h3 style="font-size: 16px; margin-top: 0; margin-bottom: 16px; color: #333;">📊 Processing Progress</h3>
+        <div class="progress-stats">
+          <div class="stat-box">
+            <div class="session-label">Total</div>
+            <div class="stat-value" id="statTotal">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="session-label">Completed</div>
+            <div class="stat-value success" id="statCompleted">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="session-label">Session 1</div>
+            <div class="stat-value session1" id="statSession1">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="session-label">Session 2</div>
+            <div class="stat-value session2" id="statSession2">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="session-label">Failed</div>
+            <div class="stat-value error" id="statFailed">0</div>
+          </div>
+        </div>
+
+        <div>
+          <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #333;">Overall Progress: <span id="progressPercent">0</span>%</p>
+          <div class="progress-bar">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="console-output" id="phase3bConsole"></div>
+
+      <div class="action-buttons">
+        <button class="btn btn-secondary" id="backPhase3aBtn">← Back</button>
+        <button class="btn btn-danger" id="stopBatchBtn" style="display: none;">Stop Processing</button>
+        <button class="btn btn-primary" id="startBatchBtn">Start Batch Processing</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const chooseFileBtn = document.getElementById('chooseFileBtn');
+    const changeFileBtn = document.getElementById('changeFileBtn');
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInfo = document.getElementById('fileInfo');
+    // Phase 0: Gmail
+    const captureGmailSessionBtn = document.getElementById('captureGmailSessionBtn');
+    const deleteGmailSessionBtn = document.getElementById('deleteGmailSessionBtn');
+    const skipGmailBtn = document.getElementById('skipGmailBtn');
+    const continueFromGmailBtn = document.getElementById('continueFromGmailBtn');
+    const gmailSessionStatus = document.getElementById('gmailSessionStatus');
+
+    const nextPhase2Btn = document.getElementById('nextPhase2Btn');
+    const nextPhase3aBtn = document.getElementById('nextPhase3aBtn');
+    const nextPhase3bBtn = document.getElementById('nextPhase3bBtn');
+    const backPhase1Btn = document.getElementById('backPhase1Btn');
+    const backPhase2Btn = document.getElementById('backPhase2Btn');
+    const backPhase3aBtn = document.getElementById('backPhase3aBtn');
+    const startBatchBtn = document.getElementById('startBatchBtn');
+    const stopBatchBtn = document.getElementById('stopBatchBtn');
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    // Session buttons
+    const openSession1Btn = document.getElementById('openSession1');
+    const openSession2Btn = document.getElementById('openSession2');
+    const clearSession1Btn = document.getElementById('clearSession1');
+    const clearSession2Btn = document.getElementById('clearSession2');
+    const sessionUrl1Input = document.getElementById('sessionUrl1');
+    const sessionUrl2Input = document.getElementById('sessionUrl2');
+
+    let ws = null;
+    let excelLoaded = false;
+    let sessionsState = { 1: { status: 'empty' }, 2: { status: 'empty' } };
+
+    function connectWebSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        if (data.type === 'log') {
+          addConsoleLine(data.message, data.level);
+        } else if (data.type === 'session-opened') {
+          addConsoleLine(`📱 Session ${data.sessionId} browser opened`, 'info');
+        } else if (data.type === 'session-saved') {
+          handleSessionSaved(data.sessionId, data.url);
+        } else if (data.type === 'batch-progress') {
+          updateBatchProgress(data.stats);
+        } else if (data.type === 'batch-complete') {
+          addConsoleLine('✨ Batch processing complete!', 'success');
+          startBatchBtn.style.display = 'inline-block';
+          stopBatchBtn.style.display = 'none';
+        }
+      };
+    }
+
+    function addConsoleLine(message, level = 'info', containerId = 'phase3aConsole') {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const line = document.createElement('div');
+      line.className = `console-line ${level}`;
+      line.textContent = message;
+      container.appendChild(line);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // Gmail Session Functions
+    async function loadGmailSessionStatus() {
+      try {
+        const response = await fetch('/api/gmail/session-status');
+        const data = await response.json();
+
+        if (data.exists) {
+          gmailSessionStatus.innerHTML = `
+            <strong style="color: #4CAF50;">✅ Session Captured</strong><br>
+            <small>Captured: ${new Date(data.capturedAt).toLocaleString()}</small><br>
+            <small>Expires: ${new Date(data.expiresAt).toLocaleString()}</small><br>
+            <small style="color: #666;">Days remaining: ${data.daysRemaining}</small>
+          `;
+          gmailSessionStatus.style.borderColor = '#4CAF50';
+          gmailSessionStatus.style.borderWidth = '2px';
+          deleteGmailSessionBtn.style.display = 'block';
+          continueFromGmailBtn.disabled = false;
+        } else {
+          gmailSessionStatus.innerHTML = `<strong style="color: #999;">${data.message}</strong>`;
+          gmailSessionStatus.style.borderColor = '#e0e0e0';
+          gmailSessionStatus.style.borderWidth = '1px';
+          deleteGmailSessionBtn.style.display = 'none';
+          continueFromGmailBtn.disabled = true;
+        }
+      } catch (error) {
+        console.error('Error loading session status:', error);
+        gmailSessionStatus.innerHTML = `<strong style="color: #f44336;">Error checking session</strong>`;
+      }
+    }
+
+    async function captureGmailSession() {
+      try {
+        captureGmailSessionBtn.disabled = true;
+        addConsoleLine('🔗 Connecting to Chrome on port 9222...', 'info', 'phase0Console');
+
+        const response = await fetch('/api/gmail/capture-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ port: 9222 }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Failed to capture session');
+        }
+
+        addConsoleLine('✅ Gmail session captured successfully!', 'success', 'phase0Console');
+        addConsoleLine(`📧 Session expires: ${new Date(data.expiresAt).toLocaleString()}`, 'info', 'phase0Console');
+
+        await loadGmailSessionStatus();
+      } catch (error) {
+        addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase0Console');
+        addConsoleLine('💡 Make sure Chrome is running with: --remote-debugging-port=9222', 'error', 'phase0Console');
+      } finally {
+        captureGmailSessionBtn.disabled = false;
+      }
+    }
+
+    async function deleteGmailSession() {
+      if (!confirm('Delete captured Gmail session?')) return;
+
+      try {
+        const response = await fetch('/api/gmail/delete-session', { method: 'POST' });
+        const data = await response.json();
+
+        if (response.ok) {
+          addConsoleLine('🗑️ Gmail session deleted', 'info', 'phase0Console');
+          await loadGmailSessionStatus();
+        }
+      } catch (error) {
+        addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase0Console');
+      }
+    }
+
+    function handleSessionSaved(sessionId, url) {
+      sessionsState[sessionId].status = 'saved';
+      sessionsState[sessionId].url = url;
+      sessionsState[sessionId].savedAt = new Date().toISOString();
+
+      updateSessionStatus();
+      checkAllSessionsSaved();
+    }
+
+    function updateSessionStatus() {
+      [1, 2].forEach(id => {
+        const statusEl = document.getElementById(`sessionStatus${id}`);
+        const cardEl = document.getElementById(`sessionCard${id}`);
+        const infoEl = document.getElementById(`sessionInfo${id}`);
+
+        const session = sessionsState[id];
+        if (session.status === 'saved') {
+          statusEl.textContent = `✅ Session ${id} Saved`;
+          statusEl.className = 'session-status saved';
+          cardEl.classList.add('saved');
+
+          const urlEl = document.getElementById(`sessionInfo${id}Url`);
+          const dateEl = document.getElementById(`sessionInfo${id}Date`);
+          urlEl.textContent = session.url;
+          dateEl.textContent = `Saved: ${new Date(session.savedAt).toLocaleString()}`;
+
+          infoEl.classList.add('ready');
+          infoEl.querySelector('.status-badge').textContent = '✅ Ready';
+          infoEl.querySelector('.status-badge').className = 'status-badge ready';
+        }
+      });
+    }
+
+    function checkAllSessionsSaved() {
+      const bothSaved = sessionsState[1].status === 'saved' && sessionsState[2].status === 'saved';
+      nextPhase3bBtn.disabled = !bothSaved;
+    }
+
+    function showPhase(phaseNum) {
+      tabBtns.forEach(btn => btn.classList.remove('active'));
+      tabContents.forEach(content => content.classList.remove('active'));
+
+      const btn = document.querySelector(`[data-phase="${phaseNum}"]`);
+      const content = document.getElementById(`phase-${phaseNum}`);
+
+      if (btn) btn.classList.add('active');
+      if (content) content.classList.add('active');
+    }
+
+    // File upload handlers
+    chooseFileBtn.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) uploadFile(file);
+    });
+
+    uploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadArea.style.background = '#f0f0ff';
+    });
+
+    uploadArea.addEventListener('dragleave', () => {
+      uploadArea.style.background = '#fafafa';
+    });
+
+    uploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadArea.style.background = '#fafafa';
+      const file = e.dataTransfer.files[0];
+      if (file) uploadFile(file);
+    });
+
+    async function uploadFile(file) {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const response = await fetch('/api/upload-excel', { method: 'POST', body: formData });
+        const data = await response.json();
+
+        if (!response.ok) {
+          alert(`Error: ${data.error}`);
+          return;
+        }
+
+        document.getElementById('infoFileName').textContent = data.filename;
+        document.getElementById('infoRowCount').textContent = `${data.rowCount} rows`;
+        fileInfo.style.display = 'block';
+        excelLoaded = true;
+
+        document.querySelector('[data-phase="2"]').disabled = false;
+        connectWebSocket();
+      } catch (error) {
+        alert(`Upload failed: ${error.message}`);
+      }
+    }
+
+    // Phase navigation
+    // Gmail Phase Listeners
+    captureGmailSessionBtn.addEventListener('click', captureGmailSession);
+    deleteGmailSessionBtn.addEventListener('click', deleteGmailSession);
+
+    skipGmailBtn.addEventListener('click', () => {
+      showPhase('1');
+      document.querySelector('[data-phase="1"]').disabled = false;
+    });
+
+    continueFromGmailBtn.addEventListener('click', () => {
+      showPhase('1');
+      document.querySelector('[data-phase="1"]').disabled = false;
+    });
+
+    nextPhase2Btn.addEventListener('click', () => {
+      loadPhase2Data();
+      showPhase('2');
+      document.querySelector('[data-phase="3a"]').disabled = false;
+    });
+
+    nextPhase3aBtn.addEventListener('click', () => {
+      showPhase('3a');
+      loadSessions();
+    });
+
+    nextPhase3bBtn.addEventListener('click', () => {
+      showPhase('3b');
+      document.getElementById('progressSection').style.display = 'block';
+    });
+
+    backPhase1Btn.addEventListener('click', () => showPhase('1'));
+    backPhase2Btn.addEventListener('click', () => showPhase('2'));
+    backPhase3aBtn.addEventListener('click', () => showPhase('3a'));
+
+    // Session handlers
+    openSession1Btn.addEventListener('click', () => openSession(1));
+    openSession2Btn.addEventListener('click', () => openSession(2));
+    clearSession1Btn.addEventListener('click', () => clearSession(1));
+    clearSession2Btn.addEventListener('click', () => clearSession(2));
+
+    async function openSession(sessionId) {
+      const url = document.getElementById(`sessionUrl${sessionId}`).value.trim();
+
+      if (!url) {
+        alert('Please enter a URL');
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/session/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, url }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          alert(`Error: ${data.error}`);
+          return;
+        }
+
+        addConsoleLine(`🔄 Opening Session ${sessionId}...`, 'info');
+      } catch (error) {
+        alert(`Error: ${error.message}`);
+      }
+    }
+
+    function clearSession(sessionId) {
+      document.getElementById(`sessionUrl${sessionId}`).value = '';
+      sessionsState[sessionId] = { status: 'empty' };
+      updateSessionStatus();
+    }
+
+    async function loadPhase2Data() {
+      try {
+        const response = await fetch('/api/excel-data');
+        const data = await response.json();
+
+        document.getElementById('summaryFile').textContent = data.filename;
+        document.getElementById('summaryRows').textContent = `${data.rowCount} emails`;
+
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+
+        data.rows.forEach((row, index) => {
+          if (index >= 10) return;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${index + 1}</td>
+            <td>${row.email}</td>
+            <td>${row.new_domain_email}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (error) {
+        alert(`Error loading data: ${error.message}`);
+      }
+    }
+
+    async function loadSessions() {
+      try {
+        const response = await fetch('/api/sessions/list');
+        const data = await response.json();
+
+        data.sessions.forEach(session => {
+          if (session.status === 'saved') {
+            sessionsState[session.id] = {
+              status: 'saved',
+              url: session.url,
+              savedAt: session.savedAt,
+            };
+          }
+        });
+
+        updateSessionStatus();
+        checkAllSessionsSaved();
+      } catch (error) {
+        console.error('Error loading sessions:', error);
+      }
+    }
+
+    function updateBatchProgress(stats) {
+      document.getElementById('statTotal').textContent = stats.total;
+      document.getElementById('statCompleted').textContent = stats.completed;
+      document.getElementById('statSession1').textContent = stats.session1.completed;
+      document.getElementById('statSession2').textContent = stats.session2.completed;
+      document.getElementById('statFailed').textContent = stats.failed;
+
+      const percent = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
+      document.getElementById('progressPercent').textContent = percent;
+      document.getElementById('progressFill').style.width = percent + '%';
+    }
+
+    startBatchBtn.addEventListener('click', async () => {
+      try {
+        const response = await fetch('/api/start-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionIds: [1, 2] }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          alert(`Error: ${data.error}`);
+          return;
+        }
+
+        startBatchBtn.style.display = 'none';
+        stopBatchBtn.style.display = 'inline-block';
+        addConsoleLine('🚀 Batch processing started', 'info', 'phase3bConsole');
+      } catch (error) {
+        alert(`Error: ${error.message}`);
+      }
+    });
+
+    stopBatchBtn.addEventListener('click', () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'stop-batch' }));
+      }
+      startBatchBtn.style.display = 'inline-block';
+      stopBatchBtn.style.display = 'none';
+      addConsoleLine('⏹️ Batch processing stopped', 'info', 'phase3bConsole');
+    });
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const phase = btn.dataset.phase;
+        if (!btn.disabled) {
+          showPhase(phase);
+        }
+      });
+    });
+
+    // Load Gmail session status on startup
+    loadGmailSessionStatus();
+
+    connectWebSocket();
+  </script>
+</body>
+</html>

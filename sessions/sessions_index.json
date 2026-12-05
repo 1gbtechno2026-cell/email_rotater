@@ -1,0 +1,16 @@
+{
+  "1": {
+    "status": "opening",
+    "url": "https://accounts.google.com/v3/signin/identifier?authuser=0&continue=https://mail.google.com/mail&ec=GAlAFw&hl=en&rip=1&service=mail&flowName=GlifWebSignIn&flowEntry=AddSession&dsh=S621202135:1796476815988914",
+    "savedAt": null,
+    "filePath": null,
+    "expiresAt": null
+  },
+  "2": {
+    "status": "opening",
+    "url": "https://m.kuku.lu/index.php?pagemode_login=1&noindex=1#p127",
+    "savedAt": null,
+    "filePath": null,
+    "expiresAt": null
+  }
+}
