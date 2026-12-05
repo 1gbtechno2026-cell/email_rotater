@@ -191,7 +191,20 @@ app.post('/api/gmail/capture-session', async (req, res) => {
 
     try {
       // Connect to running Chrome instance
-      const browser = await chromium.connectOverCDP(`http://localhost:${port}`);
+      let browser;
+      try {
+        // First, verify Chrome is responding on the port
+        const response = await fetch(`http://localhost:${port}/json`);
+        if (!response.ok) {
+          throw new Error('Chrome not responding on port ' + port);
+        }
+
+        // Connect via CDP
+        browser = await chromium.connectOverCDP(`http://localhost:${port}`);
+      } catch (err) {
+        throw new Error(`Chrome connection failed: ${err.message}`);
+      }
+
       const contexts = browser.contexts();
 
       if (contexts.length === 0) {
