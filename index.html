@@ -756,6 +756,34 @@ Linux: google-chrome --remote-debugging-port=9222
       <h2>🔄 Batch Processing</h2>
       <p class="subtitle">Process emails using saved sessions</p>
 
+      <!-- Test 3 Browsers Simultaneously -->
+      <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; padding: 24px; margin-bottom: 24px; color: white;">
+        <h3 style="margin-top: 0; margin-bottom: 12px; color: white;">🧪 Test: Open 3 Browsers Simultaneously</h3>
+        <p style="margin: 0 0 16px 0; font-size: 13px; opacity: 0.9;">
+          Test your Gmail + Linked + Custom URL sessions opening all at once
+        </p>
+
+        <div style="margin-bottom: 16px;">
+          <label style="display: block; margin-bottom: 8px; font-weight: 600; font-size: 13px;">
+            🌐 Custom URL to test (optional)
+          </label>
+          <input type="text" id="testCustomUrl" placeholder="e.g., https://www.flipkart.com/login or any URL"
+            style="width: 100%; padding: 10px; border: none; border-radius: 6px; font-size: 12px; font-family: monospace;">
+          <small style="display: block; margin-top: 6px; opacity: 0.9; font-size: 11px;">
+            Leave empty to test just Gmail + Linked. Add a URL to open it in Browser 3.
+          </small>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <button class="btn btn-light" id="testTwoBrowsersBtn" style="background: white; color: #667eea; font-weight: 600;">
+            📧🔗 Test 2 Browsers
+          </button>
+          <button class="btn btn-light" id="testThreeBrowsersBtn" style="background: white; color: #667eea; font-weight: 600;">
+            📧🔗🌐 Test 3 Browsers
+          </button>
+        </div>
+      </div>
+
       <div style="margin-bottom: 24px;">
         <h3 style="font-size: 16px; margin-bottom: 16px; color: #333;">📊 Saved Sessions</h3>
         <div class="saved-sessions-info">
@@ -834,6 +862,9 @@ Linux: google-chrome --remote-debugging-port=9222
     const backPhase3aBtn = document.getElementById('backPhase3aBtn');
     const startBatchBtn = document.getElementById('startBatchBtn');
     const stopBatchBtn = document.getElementById('stopBatchBtn');
+    const testCustomUrl = document.getElementById('testCustomUrl');
+    const testTwoBrowsersBtn = document.getElementById('testTwoBrowsersBtn');
+    const testThreeBrowsersBtn = document.getElementById('testThreeBrowsersBtn');
     const tabBtns = document.querySelectorAll('.tab-btn');
     const tabContents = document.querySelectorAll('.tab-content');
 
@@ -1339,6 +1370,10 @@ Linux: google-chrome --remote-debugging-port=9222
       addConsoleLine('⏹️ Batch processing stopped', 'info', 'phase3bConsole');
     });
 
+    // Test browsers buttons
+    testTwoBrowsersBtn.addEventListener('click', testTwoBrowsersSimultaneously);
+    testThreeBrowsersBtn.addEventListener('click', testThreeBrowsersSimultaneously);
+
     tabBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         const phase = btn.dataset.phase;
@@ -1347,6 +1382,79 @@ Linux: google-chrome --remote-debugging-port=9222
         }
       });
     });
+
+    // Test browsers functions
+    async function testTwoBrowsersSimultaneously() {
+      try {
+        testTwoBrowsersBtn.disabled = true;
+        addConsoleLine('\n🌐 Testing 2 Browsers Simultaneously...', 'info', 'phase3bConsole');
+        addConsoleLine('📧 Browser 1: Gmail', 'info', 'phase3bConsole');
+        addConsoleLine('🔗 Browser 2: Linked Session', 'info', 'phase3bConsole');
+        addConsoleLine('⏳ Launching...', 'info', 'phase3bConsole');
+
+        const response = await fetch('/api/test-browsers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count: 2, customUrl: '' }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          addConsoleLine('✅ Both browsers opened SIMULTANEOUSLY!', 'success', 'phase3bConsole');
+          addConsoleLine('👀 You should see 2 windows on your screen now!', 'success', 'phase3bConsole');
+          addConsoleLine('💡 Both are auto-logged in. Tell me the next step!', 'info', 'phase3bConsole');
+        } else {
+          throw new Error(data.error || 'Failed to open browsers');
+        }
+      } catch (error) {
+        addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase3bConsole');
+      } finally {
+        testTwoBrowsersBtn.disabled = false;
+      }
+    }
+
+    async function testThreeBrowsersSimultaneously() {
+      try {
+        testThreeBrowsersBtn.disabled = true;
+        const url = testCustomUrl.value.trim();
+
+        if (!url) {
+          addConsoleLine('⚠️ No URL provided - testing 2 browsers only', 'info', 'phase3bConsole');
+          await testTwoBrowsersSimultaneously();
+          return;
+        }
+
+        addConsoleLine('\n🌐 Testing 3 Browsers Simultaneously...', 'info', 'phase3bConsole');
+        addConsoleLine('📧 Browser 1: Gmail', 'info', 'phase3bConsole');
+        addConsoleLine('🔗 Browser 2: Linked Session', 'info', 'phase3bConsole');
+        addConsoleLine(`🌐 Browser 3: ${url}`, 'info', 'phase3bConsole');
+        addConsoleLine('⏳ Launching all 3 at SAME TIME...', 'info', 'phase3bConsole');
+
+        const response = await fetch('/api/test-browsers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count: 3, customUrl: url }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          addConsoleLine('✅ All 3 browsers opened SIMULTANEOUSLY!', 'success', 'phase3bConsole');
+          addConsoleLine('👀 You should see 3 windows on your screen!', 'success', 'phase3bConsole');
+          addConsoleLine('   - Window 1: Gmail inbox (auto-logged in)', 'success', 'phase3bConsole');
+          addConsoleLine('   - Window 2: Linked session (auto-logged in)', 'success', 'phase3bConsole');
+          addConsoleLine(`   - Window 3: ${url}`, 'success', 'phase3bConsole');
+          addConsoleLine('💡 All open at EXACT same time! Tell me what you see!', 'info', 'phase3bConsole');
+        } else {
+          throw new Error(data.error || 'Failed to open browsers');
+        }
+      } catch (error) {
+        addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase3bConsole');
+      } finally {
+        testThreeBrowsersBtn.disabled = false;
+      }
+    }
 
     // Load Gmail session status on startup
     loadGmailSessionStatus();

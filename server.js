@@ -577,6 +577,118 @@ async function openCustomSessionDemo(customUrl) {
 }
 
 /**
+ * API endpoint to test opening 2 or 3 browsers SIMULTANEOUSLY
+ * Key: All browsers launch at EXACT same time (not sequential!)
+ */
+app.post('/api/test-browsers', async (req, res) => {
+  try {
+    const { count, customUrl } = req.body;
+
+    // Validate inputs
+    if (count !== 2 && count !== 3) {
+      return res.status(400).json({ error: 'Count must be 2 or 3' });
+    }
+
+    // Check Gmail session
+    const gmailSessionStatus = getGmailSessionStatus();
+    if (!gmailSessionStatus.exists) {
+      return res.status(400).json({ error: 'Gmail session not captured' });
+    }
+
+    // Check Linked session
+    const linkedSessionId = sessions[1]?.status === 'saved' ? 1 : (sessions[2]?.status === 'saved' ? 2 : null);
+    if (!linkedSessionId) {
+      return res.status(400).json({ error: 'No Linked session available' });
+    }
+
+    // Launch browsers in PARALLEL (not sequential!)
+    // This is the KEY - all 3 launch at exact same moment
+    if (count === 2) {
+      testBrowsersParallel(2, linkedSessionId, '').catch(err => {
+        console.error('Test browsers error:', err);
+        broadcastLog(`❌ Test Error: ${err.message}`, 'error');
+      });
+    } else {
+      if (!customUrl || customUrl.trim().length === 0) {
+        return res.status(400).json({ error: 'Custom URL required for 3 browsers' });
+      }
+      testBrowsersParallel(3, linkedSessionId, customUrl).catch(err => {
+        console.error('Test browsers error:', err);
+        broadcastLog(`❌ Test Error: ${err.message}`, 'error');
+      });
+    }
+
+    res.json({ success: true, message: 'Browsers launching' });
+  } catch (error) {
+    console.error('Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Test browsers in PARALLEL - ALL launch at EXACT same microsecond
+ */
+async function testBrowsersParallel(count, linkedSessionId, customUrl) {
+  try {
+    broadcastLog(`\n🌐 TEST: LAUNCHING ${count} BROWSERS SIMULTANEOUSLY!`, 'success');
+    broadcastLog(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, 'info');
+
+    if (count === 2) {
+      // Launch 2 browsers in parallel (no await, fire at same time)
+      await Promise.all([
+        (async () => {
+          try {
+            await openGmailSessionDemo();
+          } catch (err) {
+            console.error('Gmail error:', err);
+            broadcastLog(`❌ Gmail Error: ${err.message}`, 'error');
+          }
+        })(),
+        (async () => {
+          try {
+            await openLinkedSessionDemo(linkedSessionId);
+          } catch (err) {
+            console.error('Linked error:', err);
+            broadcastLog(`❌ Linked Error: ${err.message}`, 'error');
+          }
+        })()
+      ]);
+    } else if (count === 3) {
+      // Launch 3 browsers in parallel (all at EXACT same time!)
+      await Promise.all([
+        (async () => {
+          try {
+            await openGmailSessionDemo();
+          } catch (err) {
+            console.error('Gmail error:', err);
+            broadcastLog(`❌ Gmail Error: ${err.message}`, 'error');
+          }
+        })(),
+        (async () => {
+          try {
+            await openLinkedSessionDemo(linkedSessionId);
+          } catch (err) {
+            console.error('Linked error:', err);
+            broadcastLog(`❌ Linked Error: ${err.message}`, 'error');
+          }
+        })(),
+        (async () => {
+          try {
+            await openCustomSessionDemo(customUrl);
+          } catch (err) {
+            console.error('Custom error:', err);
+            broadcastLog(`❌ Custom Error: ${err.message}`, 'error');
+          }
+        })()
+      ]);
+    }
+
+  } catch (error) {
+    broadcastLog(`❌ Test Error: ${error.message}`, 'error');
+  }
+}
+
+/**
  * API endpoint to upload and parse Excel file
  */
 app.post('/api/upload-excel', (req, res) => {
