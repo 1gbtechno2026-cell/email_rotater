@@ -846,27 +846,106 @@ app.post('/api/start-batch-with-3-browsers', (req, res) => {
  * Start batch processing with 3 browsers
  */
 async function startBatchProcessingWith3Browsers(linkedSessionId) {
+  let browser1, browser2, browser3, context1, context2, context3, page1, page2, page3;
+
   try {
     broadcastLog(`\n🌐 OPENING 3 BROWSERS FOR BATCH PROCESSING...`, 'success');
     broadcastLog(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, 'info');
 
     // Open 3 browsers in PARALLEL
-    const browserData = await Promise.all([
-      captureGmailBrowserContent(),
-      captureLinkedBrowserContent(linkedSessionId),
-      captureFlipkartBrowserContent()
-    ]);
+    const browserPromises = [
+      (async () => {
+        browser1 = await launchStealthBrowser('chromium', { headless: false, args: ['--start-maximized'] });
+        const gmailSessionData = JSON.parse(fs.readFileSync(gmailSessionFile, 'utf-8'));
+        context1 = await browser1.newContext({ storageState: gmailSessionData.storageState, viewport: { width: 1366, height: 768 } });
+        await applyStealthToContext(context1);
+        page1 = await context1.newPage();
+        broadcastLog(`📧 Browser 1: Loading Gmail...`, 'info');
+        await page1.goto('https://mail.google.com', { waitUntil: 'domcontentloaded', timeout: 30000 });
+        return { page: page1, url: await page1.url(), title: await page1.title() };
+      })(),
+      (async () => {
+        browser2 = await launchStealthBrowser('chromium', { headless: false, args: ['--start-maximized'] });
+        const sessionFile = sessions[linkedSessionId].filePath;
+        const sessionData = JSON.parse(fs.readFileSync(sessionFile, 'utf-8'));
+        context2 = await browser2.newContext({ storageState: sessionData, viewport: { width: 1366, height: 768 } });
+        await applyStealthToContext(context2);
+        page2 = await context2.newPage();
+        broadcastLog(`🔗 Browser 2: Loading Linked Session...`, 'info');
+        await page2.goto(sessions[linkedSessionId].url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        return { page: page2, url: await page2.url(), title: await page2.title() };
+      })(),
+      (async () => {
+        browser3 = await launchStealthBrowser('chromium', { headless: false, args: ['--start-maximized'] });
+        context3 = await browser3.newContext({ viewport: { width: 1366, height: 768 } });
+        await applyStealthToContext(context3);
+        page3 = await context3.newPage();
+        broadcastLog(`🌐 Browser 3: Loading Flipkart...`, 'info');
+        const flipkartUrl = 'https://www.flipkart.com/login?type=email&verificationType=password&sourceContext=default&ret=%2F';
+        await page3.goto(flipkartUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        return { page: page3, url: await page3.url(), title: await page3.title() };
+      })()
+    ];
 
-    broadcastLog(`\n✅ All 3 browsers opened and content captured!`, 'success');
-    broadcastLog(`📊 Starting batch processing with captured browser data...`, 'info');
+    const browserData = await Promise.all(browserPromises);
+    broadcastLog(`\n✅ All 3 browsers opened!`, 'success');
 
-    // Now process the batch
-    await processBatchEmails();
+    // Wait 5 seconds as requested
+    broadcastLog(`⏳ Waiting 5 seconds before filling email...`, 'info');
+    await new Promise(resolve => setTimeout(resolve, 5000));
+
+    // Get first email from Excel
+    if (!excelData.rows || excelData.rows.length === 0) {
+      throw new Error('No email data in Excel');
+    }
+
+    const firstEmailRow = excelData.rows[0];
+    const firstEmail = firstEmailRow.email || firstEmailRow[Object.keys(firstEmailRow)[0]];
+
+    if (!firstEmail) {
+      throw new Error('No email found in first row of Excel');
+    }
+
+    broadcastLog(`\n📧 Filling Flipkart email field with: ${firstEmail}`, 'info');
+
+    // Fill email field in browser 3 (Flipkart)
+    try {
+      // Try to find and fill the email input
+      await page3.fill('#2', firstEmail);
+      broadcastLog(`✅ Email filled in Flipkart form!`, 'success');
+
+      // Optional: Look for and click the next/submit button
+      broadcastLog(`👀 Waiting for user to complete login...`, 'info');
+      await new Promise(resolve => setTimeout(resolve, 3000));
+
+    } catch (fillError) {
+      broadcastLog(`⚠️ Could not fill email field: ${fillError.message}`, 'warn');
+      broadcastLog(`💡 Field selector '#2' may have changed`, 'info');
+    }
+
+    broadcastLog(`\n📊 Browsers are open - inspect them manually or continuing with batch...`, 'info');
 
   } catch (error) {
     console.error('Error in 3-browser batch:', error);
     broadcastLog(`❌ Error: ${error.message}`, 'error');
     throw error;
+  } finally {
+    // Keep browsers open for user inspection for now
+    // Comment out to auto-close, or add a delay
+    broadcastLog(`🎬 Browsers will remain open for inspection (auto-close in 60 seconds)`, 'info');
+    setTimeout(async () => {
+      try {
+        if (page1) await context1?.close();
+        if (page2) await context2?.close();
+        if (page3) await context3?.close();
+        if (browser1) await browser1?.close();
+        if (browser2) await browser2?.close();
+        if (browser3) await browser3?.close();
+        broadcastLog(`🧹 All browsers closed`, 'info');
+      } catch (e) {
+        console.error('Error closing browsers:', e);
+      }
+    }, 60000); // 60 seconds
   }
 }
 
