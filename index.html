@@ -571,9 +571,33 @@ Linux: google-chrome --remote-debugging-port=9222
           <div id="gmailSessionStatus" style="color: #999; padding: 12px; background: white; border-radius: 6px; border: 1px solid #e0e0e0;">
             Checking...
           </div>
-          <button class="btn btn-secondary" id="deleteGmailSessionBtn" style="margin-top: 12px; display: none; width: 100%;">
-            🗑️ Delete Session
+
+          <!-- Action Buttons -->
+          <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+            <!-- Re-Login Button (shown if logged out) -->
+            <button class="btn btn-warning" id="reloginGmailBtn" style="display: none; flex: 1; min-width: 150px;">
+              🔄 Re-Login Gmail
+            </button>
+
+            <!-- Delete Button -->
+            <button class="btn btn-secondary" id="deleteGmailSessionBtn" style="display: none; flex: 1; min-width: 150px;">
+              🗑️ Delete Session
+            </button>
+          </div>
+        </div>
+
+        <!-- Open Both Sessions Button (shown when both saved) -->
+        <div id="openBothSessionsContainer" style="background: #e8f5e9; border-radius: 8px; padding: 24px; border: 2px solid #4CAF50; display: none;">
+          <h3>🎯 Ready to Test!</h3>
+          <p style="color: #2e7d32; margin-bottom: 16px;">
+            Both Gmail and Linked sessions are saved and ready!
+          </p>
+          <button class="btn btn-success" id="openBothSessionsBtn" style="width: 100%; padding: 16px; font-size: 16px;">
+            🌐 Open Both Sessions (Side by Side)
           </button>
+          <p style="margin-top: 12px; color: #666; font-size: 12px;">
+            This will open Browser 1 (Gmail) and Browser 2 (Linked) so you can see them both. You can keep them open and tell me the next steps!
+          </p>
         </div>
       </div>
 
@@ -769,6 +793,9 @@ Linux: google-chrome --remote-debugging-port=9222
     // Phase 0: Gmail
     const captureGmailSessionBtn = document.getElementById('captureGmailSessionBtn');
     const deleteGmailSessionBtn = document.getElementById('deleteGmailSessionBtn');
+    const reloginGmailBtn = document.getElementById('reloginGmailBtn');
+    const openBothSessionsBtn = document.getElementById('openBothSessionsBtn');
+    const openBothSessionsContainer = document.getElementById('openBothSessionsContainer');
     const skipGmailBtn = document.getElementById('skipGmailBtn');
     const continueFromGmailBtn = document.getElementById('continueFromGmailBtn');
     const gmailSessionStatus = document.getElementById('gmailSessionStatus');
@@ -834,21 +861,29 @@ Linux: google-chrome --remote-debugging-port=9222
 
         if (data.exists) {
           gmailSessionStatus.innerHTML = `
-            <strong style="color: #4CAF50;">✅ Session Captured</strong><br>
+            <strong style="color: #4CAF50;">✅ Gmail Session Logged In</strong><br>
             <small>Captured: ${new Date(data.capturedAt).toLocaleString()}</small><br>
             <small>Expires: ${new Date(data.expiresAt).toLocaleString()}</small><br>
             <small style="color: #666;">Days remaining: ${data.daysRemaining}</small>
           `;
           gmailSessionStatus.style.borderColor = '#4CAF50';
           gmailSessionStatus.style.borderWidth = '2px';
+          gmailSessionStatus.style.background = '#f1f8f4';
           deleteGmailSessionBtn.style.display = 'block';
+          reloginGmailBtn.style.display = 'none';
           continueFromGmailBtn.disabled = false;
+
+          // Show "Open Both Sessions" if Linked session also exists
+          checkBothSessionsReady();
         } else {
-          gmailSessionStatus.innerHTML = `<strong style="color: #999;">${data.message}</strong>`;
-          gmailSessionStatus.style.borderColor = '#e0e0e0';
-          gmailSessionStatus.style.borderWidth = '1px';
+          gmailSessionStatus.innerHTML = `<strong style="color: #f44336;">❌ Not Logged In</strong><br><small>${data.message}</small>`;
+          gmailSessionStatus.style.borderColor = '#f44336';
+          gmailSessionStatus.style.borderWidth = '2px';
+          gmailSessionStatus.style.background = '#ffebee';
           deleteGmailSessionBtn.style.display = 'none';
+          reloginGmailBtn.style.display = 'block';
           continueFromGmailBtn.disabled = true;
+          openBothSessionsContainer.style.display = 'none';
         }
       } catch (error) {
         console.error('Error loading session status:', error);
@@ -898,6 +933,63 @@ Linux: google-chrome --remote-debugging-port=9222
         }
       } catch (error) {
         addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase0Console');
+      }
+    }
+
+    async function checkBothSessionsReady() {
+      try {
+        const gmailRes = await fetch('/api/gmail/session-status');
+        const gmailData = await gmailRes.json();
+
+        // Check if Linked session exists (we'll check the global sessions state)
+        const hasLinkedSession = sessionsState[1]?.status === 'saved' || sessionsState[2]?.status === 'saved';
+
+        if (gmailData.exists && hasLinkedSession) {
+          openBothSessionsContainer.style.display = 'block';
+        } else {
+          openBothSessionsContainer.style.display = 'none';
+        }
+      } catch (error) {
+        console.error('Error checking both sessions:', error);
+      }
+    }
+
+    async function reloginGmail() {
+      addConsoleLine('🔄 Re-Login Mode Activated', 'info', 'phase0Console');
+      addConsoleLine('📋 Steps:', 'info', 'phase0Console');
+      addConsoleLine('1. Run in terminal: mkdir -p /tmp/chrome_debug_profile && /Applications/Google\\ Chrome.app/Contents/MacOS/Google\\ Chrome --user-data-dir=/tmp/chrome_debug_profile --remote-debugging-port=9222 https://mail.google.com &', 'info', 'phase0Console');
+      addConsoleLine('2. Chrome will open - log into Gmail manually', 'info', 'phase0Console');
+      addConsoleLine('3. After login, come back and click "Capture Gmail Session"', 'info', 'phase0Console');
+      addConsoleLine('4. Session will be re-saved with fresh credentials', 'info', 'phase0Console');
+    }
+
+    async function openBothSessions() {
+      try {
+        openBothSessionsBtn.disabled = true;
+        addConsoleLine('🌐 Opening both sessions in separate browsers...', 'info', 'phase0Console');
+        addConsoleLine('📧 Browser 1: Gmail Session', 'info', 'phase0Console');
+        addConsoleLine('🔗 Browser 2: Linked Session', 'info', 'phase0Console');
+
+        const response = await fetch('/api/open-both-sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          addConsoleLine('✅ Both browsers opened!', 'success', 'phase0Console');
+          addConsoleLine('👀 You should see 2 windows open:', 'success', 'phase0Console');
+          addConsoleLine('   - Window 1: Gmail inbox (auto-logged in)', 'success', 'phase0Console');
+          addConsoleLine('   - Window 2: Linked session (auto-logged in)', 'success', 'phase0Console');
+          addConsoleLine('💡 Keep these open and tell me the next step!', 'info', 'phase0Console');
+        } else {
+          throw new Error(data.error || 'Failed to open sessions');
+        }
+      } catch (error) {
+        addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase0Console');
+      } finally {
+        openBothSessionsBtn.disabled = false;
       }
     }
 
@@ -1001,6 +1093,8 @@ Linux: google-chrome --remote-debugging-port=9222
     // Gmail Phase Listeners
     captureGmailSessionBtn.addEventListener('click', captureGmailSession);
     deleteGmailSessionBtn.addEventListener('click', deleteGmailSession);
+    reloginGmailBtn.addEventListener('click', reloginGmail);
+    openBothSessionsBtn.addEventListener('click', openBothSessions);
 
     skipGmailBtn.addEventListener('click', () => {
       showPhase('1');

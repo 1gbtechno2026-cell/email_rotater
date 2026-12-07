@@ -325,6 +325,147 @@ app.post('/api/gmail/delete-session', (req, res) => {
 });
 
 /**
+ * API endpoint to open both Gmail and Linked sessions in separate visible browsers
+ */
+app.post('/api/open-both-sessions', async (req, res) => {
+  try {
+    const gmailSessionStatus = getGmailSessionStatus();
+    if (!gmailSessionStatus.exists) {
+      return res.status(400).json({ error: 'Gmail session not captured' });
+    }
+
+    // Check if Linked session exists
+    const linkedSessionId = sessions[1]?.status === 'saved' ? 1 : (sessions[2]?.status === 'saved' ? 2 : null);
+    if (!linkedSessionId) {
+      return res.status(400).json({ error: 'No Linked session available' });
+    }
+
+    // Start both browsers in background (they'll stay open for user to see)
+    openBothSessionsDemo(linkedSessionId).catch(err => console.error('Error in dual session demo:', err));
+
+    res.json({ success: true, message: 'Both sessions opened' });
+  } catch (error) {
+    console.error('Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Open both Gmail and Linked sessions in demo mode (visible browsers)
+ */
+async function openBothSessionsDemo(linkedSessionId) {
+  try {
+    broadcastLog(`\n🌐 OPENING BOTH SESSIONS - WATCH YOUR SCREEN!`, 'success');
+    broadcastLog(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, 'info');
+
+    // Browser 1: Gmail
+    openGmailSessionDemo().catch(err => {
+      console.error('Gmail session error:', err);
+      broadcastLog(`❌ Gmail Browser Error: ${err.message}`, 'error');
+    });
+
+    // Add delay so browsers don't interfere
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    // Browser 2: Linked Session
+    openLinkedSessionDemo(linkedSessionId).catch(err => {
+      console.error('Linked session error:', err);
+      broadcastLog(`❌ Linked Browser Error: ${err.message}`, 'error');
+    });
+
+  } catch (error) {
+    broadcastLog(`❌ Error: ${error.message}`, 'error');
+  }
+}
+
+/**
+ * Open Gmail session in visible browser
+ */
+async function openGmailSessionDemo() {
+  let browser;
+  try {
+    broadcastLog(`\n📧 Browser 1: Opening Gmail Session...`, 'success');
+
+    const browser1 = await launchStealthBrowser('chromium', {
+      headless: false,
+      args: ['--start-maximized', '--new-window']
+    });
+
+    broadcastLog(`   ✅ Browser 1 launched`, 'success');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    // Load Gmail session
+    const sessionData = JSON.parse(fs.readFileSync(gmailSessionFile, 'utf-8'));
+    const context1 = await browser1.newContext({
+      storageState: sessionData.storageState,
+      viewport: { width: 1366, height: 768 }
+    });
+
+    await applyStealthToContext(context1);
+    const page1 = await context1.newPage();
+
+    broadcastLog(`   📂 Loading Gmail session...`, 'info');
+    await page1.goto('https://mail.google.com', { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+    broadcastLog(`   ✅ Gmail inbox loaded! You're logged in!`, 'success');
+    broadcastLog(`   👀 Browser 1 will stay open - you can interact with it`, 'info');
+
+    // Keep browser open indefinitely (user will close manually)
+    // Don't close the browser - let user keep it open
+
+  } catch (error) {
+    broadcastLog(`   ❌ Error: ${error.message}`, 'error');
+    throw error;
+  }
+}
+
+/**
+ * Open Linked session in visible browser
+ */
+async function openLinkedSessionDemo(sessionId) {
+  let browser;
+  try {
+    broadcastLog(`\n🔗 Browser 2: Opening Linked Session #${sessionId}...`, 'success');
+
+    const browser2 = await launchStealthBrowser('chromium', {
+      headless: false,
+      args: ['--start-maximized', '--new-window']
+    });
+
+    broadcastLog(`   ✅ Browser 2 launched`, 'success');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    // Load Linked session
+    const sessionFile = sessions[sessionId].filePath;
+    if (!fs.existsSync(sessionFile)) {
+      throw new Error(`Session ${sessionId} file not found`);
+    }
+
+    const sessionData = JSON.parse(fs.readFileSync(sessionFile, 'utf-8'));
+    const context2 = await browser2.newContext({
+      storageState: sessionData,
+      viewport: { width: 1366, height: 768 }
+    });
+
+    await applyStealthToContext(context2);
+    const page2 = await context2.newPage();
+
+    broadcastLog(`   📂 Loading Linked Session #${sessionId}...`, 'info');
+    const targetUrl = sessions[sessionId].url;
+    await page2.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+    broadcastLog(`   ✅ Linked session loaded! You're logged in!`, 'success');
+    broadcastLog(`   👀 Browser 2 will stay open - you can interact with it`, 'info');
+
+    // Keep browser open indefinitely (user will close manually)
+
+  } catch (error) {
+    broadcastLog(`   ❌ Error: ${error.message}`, 'error');
+    throw error;
+  }
+}
+
+/**
  * API endpoint to upload and parse Excel file
  */
 app.post('/api/upload-excel', (req, res) => {
