@@ -1,2 +1,6 @@
 node_modules/
 session.json
+gmail_session.json
+sessions/session_*.json
+output/
+uploads/

@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import http from 'node:http';
 import multer from 'multer';
 import XLSX from 'xlsx';
+import { chromium } from 'playwright';
 import { launchStealthBrowser, applyStealthToContext } from './stealth.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -256,7 +257,7 @@ app.post('/api/gmail/capture-session', async (req, res) => {
     } catch (error) {
       console.error('CDP connection error:', error.message);
       return res.status(400).json({
-        error: `Cannot connect to Chrome. Start Chrome with: --remote-debugging-port=9222`,
+        error: `Cannot connect to Chrome on port ${port}: ${error.message}`,
       });
     }
   } catch (error) {
@@ -421,6 +422,7 @@ app.post('/api/start-batch', (req, res) => {
 
     batchState.isProcessing = true;
     batchState.currentIndex = 0;
+    batchState.results = [];
     batchState.stats = {
       total: excelData.rows.length,
       completed: 0,
@@ -449,6 +451,62 @@ app.post('/api/start-batch', (req, res) => {
 /**
  * API endpoint to get batch progress
  */
+const outputDir = path.join(__dirname, 'output');
+
+/**
+ * Build an Excel workbook: one row per input row with its processing status
+ */
+function buildResultsWorkbook() {
+  const latest = new Map();
+  batchState.results.forEach((r) => latest.set(`${r.email}|${r.newEmail}`, r));
+
+  const rows = excelData.rows.map((row, i) => {
+    const r = latest.get(`${row.email}|${row.new_domain_email}`);
+    const status = r ? r.status : 'not processed';
+    return {
+      row: i + 1,
+      email: row.email,
+      new_domain_email: row.new_domain_email,
+      status,
+      session_used: r ? (r.sessionType || `session ${r.sessionId}`) : '',
+      processed_at: r ? r.timestamp : '',
+      error: r && r.error ? r.error : '',
+      details: status === 'success'
+        ? 'Login session verified only. Email-change action is not implemented yet.'
+        : '',
+    };
+  });
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Results');
+  return wb;
+}
+
+function saveResultsToDisk() {
+  try {
+    if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const file = path.join(outputDir, `results_${stamp}.xlsx`);
+    XLSX.writeFile(buildResultsWorkbook(), file);
+    broadcastLog(`📄 Results saved to ${file}`, 'success');
+  } catch (error) {
+    broadcastLog(`❌ Could not save results file: ${error.message}`, 'error');
+  }
+}
+
+/**
+ * API endpoint to download batch results as Excel
+ */
+app.get('/api/download-results', (req, res) => {
+  if (!excelData.parsed) {
+    return res.status(400).json({ error: 'No Excel data loaded' });
+  }
+  const buffer = XLSX.write(buildResultsWorkbook(), { type: 'buffer', bookType: 'xlsx' });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="batch_results.xlsx"');
+  res.send(buffer);
+});
+
 app.get('/api/batch-progress', (req, res) => {
   res.json({
     isProcessing: batchState.isProcessing,
@@ -514,12 +572,13 @@ app.post('/api/session/save', async (req, res) => {
       return res.status(400).json({ error: 'sessionId must be 1 or 2' });
     }
 
-    if (saveResolver) {
-      saveResolver();
-      saveResolver = null;
+    if (!saveResolver) {
+      return res.status(400).json({ error: 'No session browser is open. Click "Open Session" first.' });
     }
+    saveResolver();
+    saveResolver = null;
 
-    res.json({ success: true, message: `Session ${sessionId} saved` });
+    res.json({ success: true, message: `Session ${sessionId} saving...` });
   } catch (error) {
     console.error('Error:', error);
     res.status(500).json({ error: error.message });
@@ -777,6 +836,7 @@ async function processBatchEmails() {
   broadcastLog(`\n✨ Batch processing complete!`, 'success');
   broadcastLog(`   Completed: ${batchState.stats.completed}/${totalEmails}`, 'success');
   broadcastLog(`   Failed: ${batchState.stats.failed}/${totalEmails}`, 'success');
+  saveResultsToDisk();
   broadcastSpecial('batch-complete', { stats: batchState.stats });
 }
 

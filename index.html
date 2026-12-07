@@ -667,43 +667,29 @@ Linux: google-chrome --remote-debugging-port=9222
 
     <!-- Phase 3A: Setup Sessions -->
     <div class="tab-content" id="phase-3a">
-      <h2>⚙️ Setup Sessions</h2>
-      <p class="subtitle">Create and save 2 login sessions (do this once)</p>
+      <h2>⚙️ Setup Insta DDR Session</h2>
+      <p class="subtitle">Save the Insta DDR login session (do this once). Gmail was already captured in Phase 0.</p>
 
       <div class="info-box">
         <strong>✓ How it works:</strong>
-        1. Paste URL for Session 1 (e.g., Site A login page)<br>
-        2. Click "Open Session 1" → You manually log in<br>
-        3. Click "Save Session 1" button in browser → Session saved<br>
-        4. Repeat for Session 2<br>
-        5. Once saved, sessions persist for 2 weeks!
+        1. Paste the Insta DDR login URL<br>
+        2. Click "Open Session" → You manually log in<br>
+        3. Click "Save Session" button in browser → Session saved<br>
+        4. Once saved, the session persists for 2 weeks!
       </div>
 
       <div class="session-container">
         <!-- Session 1 -->
         <div class="session-card" id="sessionCard1">
-          <h3>Session 1 - Site A</h3>
+          <h3>Insta DDR</h3>
           <div class="session-label">URL</div>
-          <input type="url" class="session-input" id="sessionUrl1" placeholder="https://siteA.com/login">
+          <input type="url" class="session-input" id="sessionUrl1" placeholder="https://instaddr.com/login">
           <div class="session-buttons">
-            <button class="session-buttons button btn-open" id="openSession1">Open Session 1</button>
+            <button class="session-buttons button btn-open" id="openSession1">Open Session</button>
+            <button class="session-buttons button btn-open" id="saveSession1">💾 Save Session</button>
             <button class="session-buttons button btn-clear" id="clearSession1">Clear</button>
           </div>
           <div class="session-status empty" id="sessionStatus1">
-            ⏳ Waiting for setup...
-          </div>
-        </div>
-
-        <!-- Session 2 -->
-        <div class="session-card" id="sessionCard2">
-          <h3>Session 2 - Site B</h3>
-          <div class="session-label">URL</div>
-          <input type="url" class="session-input" id="sessionUrl2" placeholder="https://siteB.com/login">
-          <div class="session-buttons">
-            <button class="session-buttons button btn-open" id="openSession2">Open Session 2</button>
-            <button class="session-buttons button btn-clear" id="clearSession2">Clear</button>
-          </div>
-          <div class="session-status empty" id="sessionStatus2">
             ⏳ Waiting for setup...
           </div>
         </div>
@@ -726,15 +712,9 @@ Linux: google-chrome --remote-debugging-port=9222
         <h3 style="font-size: 16px; margin-bottom: 16px; color: #333;">📊 Saved Sessions</h3>
         <div class="saved-sessions-info">
           <div class="session-info-card" id="sessionInfo1">
-            <h4>✅ Session 1</h4>
+            <h4>✅ Insta DDR Session</h4>
             <p id="sessionInfo1Url">Not saved</p>
             <p id="sessionInfo1Date" style="font-size: 11px; color: #999;"></p>
-            <span class="status-badge empty">Not Ready</span>
-          </div>
-          <div class="session-info-card" id="sessionInfo2">
-            <h4>✅ Session 2</h4>
-            <p id="sessionInfo2Url">Not saved</p>
-            <p id="sessionInfo2Date" style="font-size: 11px; color: #999;"></p>
             <span class="status-badge empty">Not Ready</span>
           </div>
         </div>
@@ -752,12 +732,8 @@ Linux: google-chrome --remote-debugging-port=9222
             <div class="stat-value success" id="statCompleted">0</div>
           </div>
           <div class="stat-box">
-            <div class="session-label">Session 1</div>
+            <div class="session-label">Insta DDR</div>
             <div class="stat-value session1" id="statSession1">0</div>
-          </div>
-          <div class="stat-box">
-            <div class="session-label">Session 2</div>
-            <div class="stat-value session2" id="statSession2">0</div>
           </div>
           <div class="stat-box">
             <div class="session-label">Failed</div>
@@ -778,6 +754,7 @@ Linux: google-chrome --remote-debugging-port=9222
       <div class="action-buttons">
         <button class="btn btn-secondary" id="backPhase3aBtn">← Back</button>
         <button class="btn btn-danger" id="stopBatchBtn" style="display: none;">Stop Processing</button>
+        <button class="btn btn-secondary" id="downloadResultsBtn" onclick="window.location.href='/api/download-results'">📥 Download Results (Excel)</button>
         <button class="btn btn-primary" id="startBatchBtn">Start Batch Processing</button>
       </div>
     </div>
@@ -809,15 +786,12 @@ Linux: google-chrome --remote-debugging-port=9222
 
     // Session buttons
     const openSession1Btn = document.getElementById('openSession1');
-    const openSession2Btn = document.getElementById('openSession2');
     const clearSession1Btn = document.getElementById('clearSession1');
-    const clearSession2Btn = document.getElementById('clearSession2');
     const sessionUrl1Input = document.getElementById('sessionUrl1');
-    const sessionUrl2Input = document.getElementById('sessionUrl2');
 
     let ws = null;
     let excelLoaded = false;
-    let sessionsState = { 1: { status: 'empty' }, 2: { status: 'empty' } };
+    let sessionsState = { 1: { status: 'empty' } };
 
     function connectWebSocket() {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -937,7 +911,7 @@ Linux: google-chrome --remote-debugging-port=9222
     }
 
     function updateSessionStatus() {
-      [1, 2].forEach(id => {
+      [1].forEach(id => {
         const statusEl = document.getElementById(`sessionStatus${id}`);
         const cardEl = document.getElementById(`sessionCard${id}`);
         const infoEl = document.getElementById(`sessionInfo${id}`);
@@ -961,8 +935,7 @@ Linux: google-chrome --remote-debugging-port=9222
     }
 
     function checkAllSessionsSaved() {
-      const bothSaved = sessionsState[1].status === 'saved' && sessionsState[2].status === 'saved';
-      nextPhase3bBtn.disabled = !bothSaved;
+      nextPhase3bBtn.disabled = sessionsState[1].status !== 'saved';
     }
 
     function showPhase(phaseNum) {
@@ -1019,7 +992,6 @@ Linux: google-chrome --remote-debugging-port=9222
         excelLoaded = true;
 
         document.querySelector('[data-phase="2"]').disabled = false;
-        connectWebSocket();
       } catch (error) {
         alert(`Upload failed: ${error.message}`);
       }
@@ -1062,9 +1034,24 @@ Linux: google-chrome --remote-debugging-port=9222
 
     // Session handlers
     openSession1Btn.addEventListener('click', () => openSession(1));
-    openSession2Btn.addEventListener('click', () => openSession(2));
+    document.getElementById('saveSession1').addEventListener('click', saveSession);
+
+    async function saveSession() {
+      const statusEl = document.getElementById('sessionStatus1');
+      try {
+        statusEl.textContent = '💾 Saving session...';
+        const response = await fetch('/api/session/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: 1 }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Save failed');
+      } catch (error) {
+        statusEl.textContent = `❌ ${error.message}`;
+      }
+    }
     clearSession1Btn.addEventListener('click', () => clearSession(1));
-    clearSession2Btn.addEventListener('click', () => clearSession(2));
 
     async function openSession(sessionId) {
       const url = document.getElementById(`sessionUrl${sessionId}`).value.trim();
@@ -1088,6 +1075,7 @@ Linux: google-chrome --remote-debugging-port=9222
         }
 
         addConsoleLine(`🔄 Opening Session ${sessionId}...`, 'info');
+        document.getElementById(`sessionStatus${sessionId}`).textContent = '🌐 Browser opened — log in, then click Save Session';
       } catch (error) {
         alert(`Error: ${error.message}`);
       }
@@ -1131,7 +1119,7 @@ Linux: google-chrome --remote-debugging-port=9222
         const data = await response.json();
 
         data.sessions.forEach(session => {
-          if (session.status === 'saved') {
+          if (session.id === 1 && session.status === 'saved') {
             sessionsState[session.id] = {
               status: 'saved',
               url: session.url,
@@ -1151,7 +1139,6 @@ Linux: google-chrome --remote-debugging-port=9222
       document.getElementById('statTotal').textContent = stats.total;
       document.getElementById('statCompleted').textContent = stats.completed;
       document.getElementById('statSession1').textContent = stats.session1.completed;
-      document.getElementById('statSession2').textContent = stats.session2.completed;
       document.getElementById('statFailed').textContent = stats.failed;
 
       const percent = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
@@ -1164,7 +1151,7 @@ Linux: google-chrome --remote-debugging-port=9222
         const response = await fetch('/api/start-batch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionIds: [1, 2] }),
+          body: JSON.stringify({ sessionIds: [1] }),
         });
 
         const data = await response.json();
