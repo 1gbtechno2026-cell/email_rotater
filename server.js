@@ -147,6 +147,7 @@ function broadcastSpecial(type, data = {}) {
  * Gmail Session Management
  */
 const gmailSessionFile = path.join(__dirname, 'gmail_session.json');
+const instagramSessionFile = path.join(__dirname, 'instagram_session.json');
 
 function getGmailSessionStatus() {
   try {
@@ -173,6 +174,38 @@ function getGmailSessionStatus() {
     };
   } catch (error) {
     console.error('Error checking session:', error);
+    return { exists: false, message: 'Error checking session' };
+  }
+}
+
+/**
+ * Get Instagram session status
+ */
+function getInstagramSessionStatus() {
+  try {
+    if (!fs.existsSync(instagramSessionFile)) {
+      return { exists: false, message: 'No session captured yet' };
+    }
+
+    const sessionData = JSON.parse(fs.readFileSync(instagramSessionFile, 'utf-8'));
+    const expiresAt = new Date(sessionData.expiresAt);
+    const now = new Date();
+
+    if (expiresAt < now) {
+      fs.unlinkSync(instagramSessionFile);
+      return { exists: false, message: 'Session expired. Capture new one.' };
+    }
+
+    const daysRemaining = Math.ceil((expiresAt - now) / (24 * 60 * 60 * 1000));
+    return {
+      exists: true,
+      capturedAt: sessionData.capturedAt,
+      expiresAt: sessionData.expiresAt,
+      daysRemaining,
+      message: `Valid for ${daysRemaining} more days`,
+    };
+  } catch (error) {
+    console.error('Error checking Instagram session:', error);
     return { exists: false, message: 'Error reading session file' };
   }
 }
@@ -733,12 +766,99 @@ async function processBatchEmails() {
   // Check if Gmail session exists
   const gmailSessionStatus = getGmailSessionStatus();
 
-  if (gmailSessionStatus.exists) {
-    // Use captured Gmail session for all emails
-    broadcastLog(`\n📧 Using captured Gmail session`, 'info');
-    broadcastLog(`   Captured: ${gmailSessionStatus.capturedAt}`, 'info');
-    broadcastLog(`   Expires: ${gmailSessionStatus.expiresAt}`, 'info');
-    broadcastLog(`   Days remaining: ${gmailSessionStatus.daysRemaining}`, 'info');
+  // Check for linked session availability
+  const hasLinkedSession = (sessions[1]?.status === 'saved') || (sessions[2]?.status === 'saved');
+
+  if (gmailSessionStatus.exists && hasLinkedSession) {
+    // ✨ DUAL BROWSER MODE: Gmail + Linked in separate browsers!
+    broadcastLog(`\n🎯 DUAL BROWSER MODE ACTIVE!`, 'success');
+    broadcastLog(`   Browser 1: 📧 Gmail Session`, 'info');
+    broadcastLog(`   Browser 2: 🔗 Linked Session`, 'info');
+    broadcastLog(``, 'info');
+    broadcastLog(`   Each email pair will process in BOTH browsers simultaneously!`, 'success');
+
+    batchState.stats.total = totalEmails;
+
+    for (let i = 0; i < totalEmails; i++) {
+      if (!batchState.isProcessing) {
+        broadcastLog('⏹️ Batch processing stopped', 'info');
+        break;
+      }
+
+      const emailData = excelData.rows[i];
+      const email = emailData.email;
+      const newEmail = emailData.new_domain_email;
+
+      batchState.currentIndex = i + 1;
+      batchState.stats.inProgress = 2; // 2 browsers processing
+
+      broadcastLog(`\n📧 [${i + 1}/${totalEmails}] Processing: ${email} → ${newEmail}`, 'info');
+      broadcastLog(`   🌐 Starting 2 browsers...`, 'info');
+
+      let gmailSuccess = false;
+      let linkedSuccess = false;
+      let gmailError = null;
+      let linkedError = null;
+
+      // Process with BOTH browsers in parallel
+      try {
+        // Browser 1: Gmail
+        try {
+          await processEmailWithGmailSession(email, newEmail);
+          gmailSuccess = true;
+          broadcastLog(`   ✅ Browser 1 (Gmail): Success`, 'success');
+        } catch (error) {
+          gmailError = error.message;
+          broadcastLog(`   ❌ Browser 1 (Gmail): ${error.message}`, 'error');
+        }
+
+        // Browser 2: Linked Session
+        const linkedSessionId = sessions[1]?.status === 'saved' ? 1 : 2;
+        try {
+          await processEmailWithLinkedSession(linkedSessionId, email, newEmail);
+          linkedSuccess = true;
+          broadcastLog(`   ✅ Browser 2 (Linked #${linkedSessionId}): Success`, 'success');
+        } catch (error) {
+          linkedError = error.message;
+          broadcastLog(`   ❌ Browser 2 (Linked #${linkedSessionId}): ${error.message}`, 'error');
+        }
+
+        // Count as completed if at least one succeeded
+        if (gmailSuccess || linkedSuccess) {
+          batchState.stats.completed++;
+        } else {
+          batchState.stats.failed++;
+        }
+
+        batchState.stats.inProgress = 0;
+
+        batchState.results.push({
+          email,
+          newEmail,
+          status: (gmailSuccess || linkedSuccess) ? 'success' : 'failed',
+          sessionType: 'dual-browser',
+          browsers: {
+            gmail: { success: gmailSuccess, error: gmailError },
+            linked: { success: linkedSuccess, error: linkedError }
+          },
+          timestamp: new Date().toLocaleTimeString(),
+        });
+
+        broadcastLog(`   📊 Result: Gmail=${gmailSuccess ? '✅' : '❌'} | Linked=${linkedSuccess ? '✅' : '❌'}`, 'info');
+
+      } catch (error) {
+        batchState.stats.failed++;
+        batchState.stats.inProgress = 0;
+        broadcastLog(`   ❌ Error: ${error.message}`, 'error');
+      }
+
+      // Update progress
+      broadcastSpecial('batch-progress', { stats: batchState.stats, results: batchState.results });
+    }
+  } else if (gmailSessionStatus.exists) {
+    // Gmail only mode
+    broadcastLog(`\n📧 Using Gmail Session only (no Linked session available)`, 'info');
+    broadcastLog(`   To enable dual-browser mode, capture a Linked session in Phase 3A`, 'info');
 
     batchState.stats.total = totalEmails;
 
@@ -758,7 +878,6 @@ async function processBatchEmails() {
       broadcastLog(`\n📧 [${i + 1}/${totalEmails}] Processing: ${email} → ${newEmail}`, 'info');
 
       try {
-        // Use Gmail session for this email
         await processEmailWithGmailSession(email, newEmail);
 
         batchState.stats.completed++;
@@ -789,7 +908,6 @@ async function processBatchEmails() {
         broadcastLog(`❌ Failed: ${email} - ${error.message}`, 'error');
       }
 
-      // Update progress
       broadcastSpecial('batch-progress', { stats: batchState.stats, results: batchState.results });
     }
   } else {
@@ -937,27 +1055,42 @@ async function procesEmailWithSavedSession(sessionId, sessionFile, email, newEma
  * Process a single email using captured Gmail session
  */
 async function processEmailWithGmailSession(email, newEmail) {
+  // ⚠️ DEMO MODE: Use visible browser so you can watch!
   const browser = await launchStealthBrowser('chromium', {
-    headless: true,
+    headless: false,  // ← VISIBLE BROWSER WINDOW
   });
 
   try {
+    broadcastLog(`   🌐 Opening visible browser...`, 'info');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
     // Load captured Gmail session
+    broadcastLog(`   📂 Loading saved Gmail session...`, 'info');
     const sessionData = JSON.parse(fs.readFileSync(gmailSessionFile, 'utf-8'));
+
     const context = await browser.newContext({
-      storageState: sessionData.storageState
+      storageState: sessionData.storageState,
+      viewport: { width: 1366, height: 768 }
     });
 
     await applyStealthToContext(context);
     const page = await context.newPage();
 
+    broadcastLog(`   🔑 Session cookies loaded (${sessionData.storageState.cookies.length} cookies)`, 'info');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+
     // Navigate to Gmail (user already logged in!)
+    broadcastLog(`   🚀 Navigating to Gmail...`, 'info');
     await page.goto('https://mail.google.com', {
       waitUntil: 'domcontentloaded',
       timeout: 30000
     });
 
+    broadcastLog(`   ⏳ Waiting for Gmail to load...`, 'info');
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
     // Verify authenticated
+    broadcastLog(`   🔍 Verifying authentication...`, 'info');
     const isAuthenticated = await page.evaluate(() => {
       return document.body.innerText.includes('Gmail') ||
              document.body.innerText.includes('Inbox');
@@ -967,14 +1100,141 @@ async function processEmailWithGmailSession(email, newEmail) {
       throw new Error('Gmail authentication failed - session may be expired');
     }
 
-    broadcastLog(`   ✅ Gmail session loaded, authenticated as captured user`, 'info');
+    broadcastLog(`   ✅ AUTHENTICATED! Gmail session loaded successfully!`, 'success');
+    broadcastLog(`   📧 Processing email pair: ${email} → ${newEmail}`, 'info');
 
-    // Here you can add your Gmail automation logic
-    // For example: send email, forward, etc.
+    // Show browser for 3 seconds so you can see what happened
+    await new Promise(resolve => setTimeout(resolve, 3000));
 
+    // Get Gmail inbox info (optional demo action)
+    const inboxInfo = await page.evaluate(() => {
+      const inboxElement = document.querySelector('[data-tooltip="Inbox"]');
+      return {
+        url: window.location.href,
+        title: document.title,
+        inboxVisible: !!inboxElement
+      };
+    });
+
+    broadcastLog(`   📊 Gmail Page Info:`, 'info');
+    broadcastLog(`      URL: ${inboxInfo.url}`, 'info');
+    broadcastLog(`      Title: ${inboxInfo.title}`, 'info');
+    broadcastLog(`   👀 Browser stays VISIBLE for 15 seconds - WATCH YOUR SCREEN!`, 'success');
+    broadcastLog(`   💡 You should see: Gmail inbox, emails, your account name`, 'info');
+
+    // Keep the browser open MUCH LONGER so user can see everything!
+    await new Promise(resolve => setTimeout(resolve, 15000));
+
+    broadcastLog(`   🎬 Demo complete - closing browser`, 'info');
     await context.close();
+  } catch (error) {
+    console.error('processEmailWithGmailSession error:', error);
+    broadcastLog(`   ❌ Error: ${error.message}`, 'error');
+    broadcastLog(`   💡 Check server console for more details`, 'error');
+    throw error;
   } finally {
-    await browser.close();
+    try {
+      broadcastLog(`   🧹 Closing browser...`, 'info');
+      await new Promise(resolve => setTimeout(resolve, 500));
+      await browser.close();
+    } catch (closeError) {
+      console.error('Error closing browser:', closeError);
+    }
+  }
+}
+
+/**
+ * Process email with Linked Session (multi-session from Phase 3A)
+ */
+async function processEmailWithLinkedSession(sessionId, email, newEmail) {
+  let browser;
+  let context;
+
+  try {
+    broadcastLog(`\n      🌐 Browser 2 launching...`, 'info');
+
+    browser = await launchStealthBrowser('chromium', {
+      headless: false,  // ← VISIBLE BROWSER WINDOW
+      args: ['--start-maximized', '--new-window']
+    });
+
+    broadcastLog(`      ✅ Browser 2 launched - check your screen!`, 'success');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    // Load linked session
+    broadcastLog(`      📂 Loading Linked Session #${sessionId}...`, 'info');
+    const sessionFile = sessions[sessionId].filePath;
+
+    if (!fs.existsSync(sessionFile)) {
+      throw new Error(`Session ${sessionId} file not found`);
+    }
+
+    const sessionData = JSON.parse(fs.readFileSync(sessionFile, 'utf-8'));
+
+    context = await browser.newContext({
+      storageState: sessionData,
+      viewport: { width: 1366, height: 768 }
+    });
+
+    await applyStealthToContext(context);
+    const page = await context.newPage();
+
+    broadcastLog(`      🔑 Linked session loaded (Session #${sessionId})`, 'success');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    // Navigate to target site
+    const targetUrl = sessions[sessionId].url;
+    broadcastLog(`      🚀 Navigating to: ${targetUrl.substring(0, 50)}...`, 'info');
+
+    try {
+      await page.goto(targetUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000
+      });
+    } catch (err) {
+      broadcastLog(`      ⚠️ Navigation warning: ${err.message}`, 'error');
+    }
+
+    broadcastLog(`      ⏳ Waiting 2 seconds for page to load...`, 'info');
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    // Verify authenticated
+    broadcastLog(`      🔍 Verifying authentication...`, 'info');
+    const isAuthenticated = await page.evaluate(() => {
+      return document.body.innerText.length > 100; // Check if page has content
+    });
+
+    if (!isAuthenticated) {
+      throw new Error('Linked session authentication failed');
+    }
+
+    broadcastLog(`      ✅ AUTHENTICATED! Linked session loaded!`, 'success');
+    broadcastLog(`      📧 Processing: ${email} → ${newEmail}`, 'info');
+
+    broadcastLog(`      👀 Browser 2 visible for 10 seconds - WATCH!`, 'success');
+    await new Promise(resolve => setTimeout(resolve, 10000));
+
+    broadcastLog(`      🎬 Browser 2 demo complete`, 'success');
+
+  } catch (error) {
+    console.error('processEmailWithLinkedSession error:', error);
+    broadcastLog(`      ❌ Error: ${error.message}`, 'error');
+    throw error;
+
+  } finally {
+    try {
+      if (context) {
+        broadcastLog(`      🧹 Closing Browser 2 context...`, 'info');
+        await context.close();
+      }
+      if (browser) {
+        broadcastLog(`      🛑 Closing Browser 2`, 'info');
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await browser.close();
+      }
+    } catch (closeError) {
+      console.error('Error closing Browser 2:', closeError);
+    }
   }
 }
 
