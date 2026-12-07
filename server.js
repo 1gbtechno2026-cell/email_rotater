@@ -351,6 +351,48 @@ app.post('/api/open-both-sessions', async (req, res) => {
 });
 
 /**
+ * API endpoint to open Gmail + Linked + Custom URL in 3 separate browsers SIMULTANEOUSLY
+ */
+app.post('/api/open-triple-sessions', async (req, res) => {
+  try {
+    const { customUrl } = req.body;
+
+    if (!customUrl || customUrl.trim().length === 0) {
+      // If no custom URL, just open both
+      const gmailSessionStatus = getGmailSessionStatus();
+      if (!gmailSessionStatus.exists) {
+        return res.status(400).json({ error: 'Gmail session not captured' });
+      }
+
+      const linkedSessionId = sessions[1]?.status === 'saved' ? 1 : (sessions[2]?.status === 'saved' ? 2 : null);
+      if (!linkedSessionId) {
+        return res.status(400).json({ error: 'No Linked session available' });
+      }
+
+      openBothSessionsDemo(linkedSessionId).catch(err => console.error('Error in dual session demo:', err));
+    } else {
+      // Open all 3 browsers in parallel
+      const gmailSessionStatus = getGmailSessionStatus();
+      if (!gmailSessionStatus.exists) {
+        return res.status(400).json({ error: 'Gmail session not captured' });
+      }
+
+      const linkedSessionId = sessions[1]?.status === 'saved' ? 1 : (sessions[2]?.status === 'saved' ? 2 : null);
+      if (!linkedSessionId) {
+        return res.status(400).json({ error: 'No Linked session available' });
+      }
+
+      openTripleSessionsDemo(linkedSessionId, customUrl).catch(err => console.error('Error in triple session demo:', err));
+    }
+
+    res.json({ success: true, message: 'Browsers opening' });
+  } catch (error) {
+    console.error('Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * Open both Gmail and Linked sessions in demo mode (visible browsers)
  */
 async function openBothSessionsDemo(linkedSessionId) {
@@ -358,20 +400,17 @@ async function openBothSessionsDemo(linkedSessionId) {
     broadcastLog(`\n🌐 OPENING BOTH SESSIONS - WATCH YOUR SCREEN!`, 'success');
     broadcastLog(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, 'info');
 
-    // Browser 1: Gmail
-    openGmailSessionDemo().catch(err => {
-      console.error('Gmail session error:', err);
-      broadcastLog(`❌ Gmail Browser Error: ${err.message}`, 'error');
-    });
-
-    // Add delay so browsers don't interfere
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
-    // Browser 2: Linked Session
-    openLinkedSessionDemo(linkedSessionId).catch(err => {
-      console.error('Linked session error:', err);
-      broadcastLog(`❌ Linked Browser Error: ${err.message}`, 'error');
-    });
+    // Launch BOTH browsers in PARALLEL using Promise.all()
+    await Promise.all([
+      openGmailSessionDemo().catch(err => {
+        console.error('Gmail session error:', err);
+        broadcastLog(`❌ Gmail Browser Error: ${err.message}`, 'error');
+      }),
+      openLinkedSessionDemo(linkedSessionId).catch(err => {
+        console.error('Linked session error:', err);
+        broadcastLog(`❌ Linked Browser Error: ${err.message}`, 'error');
+      })
+    ]);
 
   } catch (error) {
     broadcastLog(`❌ Error: ${error.message}`, 'error');
@@ -456,6 +495,78 @@ async function openLinkedSessionDemo(sessionId) {
 
     broadcastLog(`   ✅ Linked session loaded! You're logged in!`, 'success');
     broadcastLog(`   👀 Browser 2 will stay open - you can interact with it`, 'info');
+
+    // Keep browser open indefinitely (user will close manually)
+
+  } catch (error) {
+    broadcastLog(`   ❌ Error: ${error.message}`, 'error');
+    throw error;
+  }
+}
+
+/**
+ * Open 3 browsers in PARALLEL: Gmail + Linked + Custom URL
+ */
+async function openTripleSessionsDemo(linkedSessionId, customUrl) {
+  try {
+    broadcastLog(`\n🌐 OPENING 3 BROWSERS SIMULTANEOUSLY - WATCH YOUR SCREEN!`, 'success');
+    broadcastLog(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, 'info');
+
+    // Launch ALL 3 browsers in PARALLEL using Promise.all()
+    await Promise.all([
+      openGmailSessionDemo().catch(err => {
+        console.error('Gmail session error:', err);
+        broadcastLog(`❌ Gmail Browser Error: ${err.message}`, 'error');
+      }),
+      openLinkedSessionDemo(linkedSessionId).catch(err => {
+        console.error('Linked session error:', err);
+        broadcastLog(`❌ Linked Browser Error: ${err.message}`, 'error');
+      }),
+      openCustomSessionDemo(customUrl).catch(err => {
+        console.error('Custom session error:', err);
+        broadcastLog(`❌ Custom Browser Error: ${err.message}`, 'error');
+      })
+    ]);
+
+  } catch (error) {
+    broadcastLog(`❌ Error: ${error.message}`, 'error');
+  }
+}
+
+/**
+ * Open custom URL in visible browser
+ */
+async function openCustomSessionDemo(customUrl) {
+  let browser;
+  try {
+    broadcastLog(`\n🌐 Browser 3: Opening Custom URL...`, 'success');
+
+    const browser3 = await launchStealthBrowser('chromium', {
+      headless: false,
+      args: ['--start-maximized', '--new-window']
+    });
+
+    broadcastLog(`   ✅ Browser 3 launched`, 'success');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    // Navigate to custom URL
+    const context3 = await browser3.newContext({
+      viewport: { width: 1366, height: 768 }
+    });
+
+    await applyStealthToContext(context3);
+    const page3 = await context3.newPage();
+
+    broadcastLog(`   📂 Loading: ${customUrl}`, 'info');
+
+    try {
+      await page3.goto(customUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    } catch (err) {
+      broadcastLog(`   ⚠️ Navigation warning: ${err.message}`, 'error');
+    }
+
+    broadcastLog(`   ✅ Page loaded!`, 'success');
+    broadcastLog(`   👀 Browser 3 will stay open - you can interact with it`, 'info');
 
     // Keep browser open indefinitely (user will close manually)
 

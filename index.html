@@ -586,17 +586,41 @@ Linux: google-chrome --remote-debugging-port=9222
           </div>
         </div>
 
-        <!-- Open Both Sessions Button (shown when both saved) -->
-        <div id="openBothSessionsContainer" style="background: #e8f5e9; border-radius: 8px; padding: 24px; border: 2px solid #4CAF50; display: none;">
-          <h3>🎯 Ready to Test!</h3>
-          <p style="color: #2e7d32; margin-bottom: 16px;">
-            Both Gmail and Linked sessions are saved and ready!
+        <!-- Open Multiple Sessions (Gmail + Linked + Custom) -->
+        <div id="openMultipleSessionsContainer" style="background: #e8f5e9; border-radius: 8px; padding: 24px; border: 2px solid #4CAF50; display: none;">
+          <h3>🎯 Open Multiple Browsers Simultaneously!</h3>
+          <p style="color: #2e7d32; margin-bottom: 20px;">
+            Gmail and Linked sessions are ready. Add a third page URL to open all 3 browsers at once!
           </p>
-          <button class="btn btn-success" id="openBothSessionsBtn" style="width: 100%; padding: 16px; font-size: 16px;">
-            🌐 Open Both Sessions (Side by Side)
-          </button>
-          <p style="margin-top: 12px; color: #666; font-size: 12px;">
-            This will open Browser 1 (Gmail) and Browser 2 (Linked) so you can see them both. You can keep them open and tell me the next steps!
+
+          <!-- Third Page URL Input -->
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #333;">
+              🌐 Third Page URL (Optional)
+            </label>
+            <input type="text" id="customPageUrl" placeholder="e.g., https://instagram.com or https://linkedin.com"
+              style="width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; font-family: monospace;">
+            <small style="color: #666; display: block; margin-top: 6px;">
+              Leave empty to open only Gmail + Linked. Or provide any URL to open in Browser 3.
+            </small>
+          </div>
+
+          <!-- Open Buttons -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <button class="btn btn-success" id="openBothSessionsBtn" style="padding: 14px; font-size: 14px;">
+              📧🔗 Open 2 Browsers
+            </button>
+            <button class="btn btn-success" id="openTripleSessionsBtn" style="padding: 14px; font-size: 14px;">
+              📧🔗🌐 Open 3 Browsers
+            </button>
+          </div>
+
+          <p style="margin-top: 16px; color: #2e7d32; font-size: 12px; line-height: 1.6;">
+            ✅ All browsers open SIMULTANEOUSLY (at the same time)<br>
+            ✅ Browser 1: Gmail (auto-logged in)<br>
+            ✅ Browser 2: Linked Session (auto-logged in)<br>
+            ✅ Browser 3: Your custom page (if provided)<br>
+            ✅ All stay open for you to interact with!
           </p>
         </div>
       </div>
@@ -795,7 +819,9 @@ Linux: google-chrome --remote-debugging-port=9222
     const deleteGmailSessionBtn = document.getElementById('deleteGmailSessionBtn');
     const reloginGmailBtn = document.getElementById('reloginGmailBtn');
     const openBothSessionsBtn = document.getElementById('openBothSessionsBtn');
-    const openBothSessionsContainer = document.getElementById('openBothSessionsContainer');
+    const openTripleSessionsBtn = document.getElementById('openTripleSessionsBtn');
+    const customPageUrl = document.getElementById('customPageUrl');
+    const openMultipleSessionsContainer = document.getElementById('openMultipleSessionsContainer');
     const skipGmailBtn = document.getElementById('skipGmailBtn');
     const continueFromGmailBtn = document.getElementById('continueFromGmailBtn');
     const gmailSessionStatus = document.getElementById('gmailSessionStatus');
@@ -873,8 +899,8 @@ Linux: google-chrome --remote-debugging-port=9222
           reloginGmailBtn.style.display = 'none';
           continueFromGmailBtn.disabled = false;
 
-          // Show "Open Both Sessions" if Linked session also exists
-          checkBothSessionsReady();
+          // Show "Open Multiple Sessions" if Linked session also exists
+          checkMultipleSessionsReady();
         } else {
           gmailSessionStatus.innerHTML = `<strong style="color: #f44336;">❌ Not Logged In</strong><br><small>${data.message}</small>`;
           gmailSessionStatus.style.borderColor = '#f44336';
@@ -883,7 +909,7 @@ Linux: google-chrome --remote-debugging-port=9222
           deleteGmailSessionBtn.style.display = 'none';
           reloginGmailBtn.style.display = 'block';
           continueFromGmailBtn.disabled = true;
-          openBothSessionsContainer.style.display = 'none';
+          openMultipleSessionsContainer.style.display = 'none';
         }
       } catch (error) {
         console.error('Error loading session status:', error);
@@ -936,7 +962,7 @@ Linux: google-chrome --remote-debugging-port=9222
       }
     }
 
-    async function checkBothSessionsReady() {
+    async function checkMultipleSessionsReady() {
       try {
         const gmailRes = await fetch('/api/gmail/session-status');
         const gmailData = await gmailRes.json();
@@ -945,12 +971,12 @@ Linux: google-chrome --remote-debugging-port=9222
         const hasLinkedSession = sessionsState[1]?.status === 'saved' || sessionsState[2]?.status === 'saved';
 
         if (gmailData.exists && hasLinkedSession) {
-          openBothSessionsContainer.style.display = 'block';
+          openMultipleSessionsContainer.style.display = 'block';
         } else {
-          openBothSessionsContainer.style.display = 'none';
+          openMultipleSessionsContainer.style.display = 'none';
         }
       } catch (error) {
-        console.error('Error checking both sessions:', error);
+        console.error('Error checking multiple sessions:', error);
       }
     }
 
@@ -990,6 +1016,47 @@ Linux: google-chrome --remote-debugging-port=9222
         addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase0Console');
       } finally {
         openBothSessionsBtn.disabled = false;
+      }
+    }
+
+    async function openTripleSessions() {
+      try {
+        openTripleSessionsBtn.disabled = true;
+        const url = customPageUrl.value.trim();
+
+        if (!url) {
+          addConsoleLine('⚠️ No URL provided - will open only Gmail + Linked', 'info', 'phase0Console');
+          await openBothSessions();
+          return;
+        }
+
+        addConsoleLine('🌐 Opening 3 browsers SIMULTANEOUSLY...', 'info', 'phase0Console');
+        addConsoleLine('📧 Browser 1: Gmail Session', 'info', 'phase0Console');
+        addConsoleLine('🔗 Browser 2: Linked Session', 'phase0Console');
+        addConsoleLine(`🌐 Browser 3: ${url}`, 'info', 'phase0Console');
+
+        const response = await fetch('/api/open-triple-sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customUrl: url }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          addConsoleLine('✅ All 3 browsers opened SIMULTANEOUSLY!', 'success', 'phase0Console');
+          addConsoleLine('👀 You should see 3 windows open:', 'success', 'phase0Console');
+          addConsoleLine('   - Window 1: Gmail inbox (auto-logged in)', 'success', 'phase0Console');
+          addConsoleLine('   - Window 2: Linked session (auto-logged in)', 'success', 'phase0Console');
+          addConsoleLine(`   - Window 3: ${url}`, 'success', 'phase0Console');
+          addConsoleLine('💡 All open at the SAME TIME! Tell me the next step!', 'info', 'phase0Console');
+        } else {
+          throw new Error(data.error || 'Failed to open sessions');
+        }
+      } catch (error) {
+        addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase0Console');
+      } finally {
+        openTripleSessionsBtn.disabled = false;
       }
     }
 
@@ -1095,6 +1162,7 @@ Linux: google-chrome --remote-debugging-port=9222
     deleteGmailSessionBtn.addEventListener('click', deleteGmailSession);
     reloginGmailBtn.addEventListener('click', reloginGmail);
     openBothSessionsBtn.addEventListener('click', openBothSessions);
+    openTripleSessionsBtn.addEventListener('click', openTripleSessions);
 
     skipGmailBtn.addEventListener('click', () => {
       showPhase('1');
