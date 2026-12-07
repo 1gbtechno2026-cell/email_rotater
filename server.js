@@ -795,6 +795,194 @@ app.get('/api/excel-data', (req, res) => {
 /**
  * API endpoint to start batch processing
  */
+/**
+ * NEW ENDPOINT: Start batch processing with 3 browsers
+ * Opens Gmail + Linked + Flipkart in parallel, captures content, then processes batch
+ */
+app.post('/api/start-batch-with-3-browsers', (req, res) => {
+  try {
+    if (!excelData.parsed || excelData.rows.length === 0) {
+      return res.status(400).json({ error: 'No Excel data loaded' });
+    }
+
+    // Check Gmail session
+    const gmailSessionStatus = getGmailSessionStatus();
+    if (!gmailSessionStatus.exists) {
+      return res.status(400).json({ error: 'Gmail session not captured' });
+    }
+
+    // Check Linked session
+    const linkedSessionId = sessions[1]?.status === 'saved' ? 1 : (sessions[2]?.status === 'saved' ? 2 : null);
+    if (!linkedSessionId) {
+      return res.status(400).json({ error: 'No Linked session available' });
+    }
+
+    // Start the 3-browser batch process
+    batchState.isProcessing = true;
+    batchState.currentIndex = 0;
+    batchState.results = [];
+    batchState.stats = {
+      total: excelData.rows.length,
+      completed: 0,
+      failed: 0,
+      inProgress: 0,
+    };
+
+    // Launch in background - open 3 browsers, capture content, then process batch
+    startBatchProcessingWith3Browsers(linkedSessionId).catch((error) => {
+      console.error('Batch processing error:', error);
+      broadcastLog(`❌ Batch processing error: ${error.message}`, 'error');
+      batchState.isProcessing = false;
+    });
+
+    res.json({ success: true, message: 'Batch processing started with 3 browsers' });
+  } catch (error) {
+    console.error('Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Start batch processing with 3 browsers
+ */
+async function startBatchProcessingWith3Browsers(linkedSessionId) {
+  try {
+    broadcastLog(`\n🌐 OPENING 3 BROWSERS FOR BATCH PROCESSING...`, 'success');
+    broadcastLog(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, 'info');
+
+    // Open 3 browsers in PARALLEL
+    const browserData = await Promise.all([
+      captureGmailBrowserContent(),
+      captureLinkedBrowserContent(linkedSessionId),
+      captureFlipkartBrowserContent()
+    ]);
+
+    broadcastLog(`\n✅ All 3 browsers opened and content captured!`, 'success');
+    broadcastLog(`📊 Starting batch processing with captured browser data...`, 'info');
+
+    // Now process the batch
+    await processBatchEmails();
+
+  } catch (error) {
+    console.error('Error in 3-browser batch:', error);
+    broadcastLog(`❌ Error: ${error.message}`, 'error');
+    throw error;
+  }
+}
+
+/**
+ * Capture Gmail browser content
+ */
+async function captureGmailBrowserContent() {
+  try {
+    const browser1 = await launchStealthBrowser('chromium', {
+      headless: false,
+      args: ['--start-maximized']
+    });
+
+    const sessionData = JSON.parse(fs.readFileSync(gmailSessionFile, 'utf-8'));
+    const context1 = await browser1.newContext({
+      storageState: sessionData.storageState,
+      viewport: { width: 1366, height: 768 }
+    });
+
+    await applyStealthToContext(context1);
+    const page1 = await context1.newPage();
+
+    broadcastLog(`📧 Browser 1: Loading Gmail...`, 'info');
+    await page1.goto('https://mail.google.com', { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+    const gmailContent = {
+      url: await page1.url(),
+      title: await page1.title(),
+      content: await page1.innerText()
+    };
+
+    broadcastLog(`✅ Gmail loaded! Title: ${gmailContent.title}`, 'success');
+    return gmailContent;
+
+  } catch (error) {
+    broadcastLog(`❌ Gmail Browser Error: ${error.message}`, 'error');
+    throw error;
+  }
+}
+
+/**
+ * Capture Linked browser content (InstAddr session)
+ */
+async function captureLinkedBrowserContent(sessionId) {
+  try {
+    const browser2 = await launchStealthBrowser('chromium', {
+      headless: false,
+      args: ['--start-maximized']
+    });
+
+    const sessionFile = sessions[sessionId].filePath;
+    const sessionData = JSON.parse(fs.readFileSync(sessionFile, 'utf-8'));
+
+    const context2 = await browser2.newContext({
+      storageState: sessionData,
+      viewport: { width: 1366, height: 768 }
+    });
+
+    await applyStealthToContext(context2);
+    const page2 = await context2.newPage();
+
+    broadcastLog(`🔗 Browser 2: Loading Linked Session...`, 'info');
+    const targetUrl = sessions[sessionId].url;
+    await page2.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+    const linkedContent = {
+      url: await page2.url(),
+      title: await page2.title(),
+      content: await page2.innerText()
+    };
+
+    broadcastLog(`✅ Linked Session loaded! Title: ${linkedContent.title}`, 'success');
+    return linkedContent;
+
+  } catch (error) {
+    broadcastLog(`❌ Linked Browser Error: ${error.message}`, 'error');
+    throw error;
+  }
+}
+
+/**
+ * Capture Flipkart browser content
+ */
+async function captureFlipkartBrowserContent() {
+  try {
+    const browser3 = await launchStealthBrowser('chromium', {
+      headless: false,
+      args: ['--start-maximized']
+    });
+
+    const context3 = await browser3.newContext({
+      viewport: { width: 1366, height: 768 }
+    });
+
+    await applyStealthToContext(context3);
+    const page3 = await context3.newPage();
+
+    broadcastLog(`🌐 Browser 3: Loading Flipkart...`, 'info');
+    const flipkartUrl = 'https://www.flipkart.com/login?type=email&verificationType=password&sourceContext=default&ret=%2F';
+    await page3.goto(flipkartUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+    const flipkartContent = {
+      url: await page3.url(),
+      title: await page3.title(),
+      content: await page3.innerText()
+    };
+
+    broadcastLog(`✅ Flipkart loaded! Title: ${flipkartContent.title}`, 'success');
+    return flipkartContent;
+
+  } catch (error) {
+    broadcastLog(`❌ Flipkart Browser Error: ${error.message}`, 'error');
+    throw error;
+  }
+}
+
 app.post('/api/start-batch', (req, res) => {
   try {
     const { sessionIds } = req.body;

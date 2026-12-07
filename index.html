@@ -515,7 +515,6 @@
     <div class="tabs">
       <button class="tab-btn active" data-phase="0">📧 Phase 0: Gmail</button>
       <button class="tab-btn" data-phase="1" disabled>📄 Phase 1: Upload</button>
-      <button class="tab-btn" data-phase="2" disabled>📋 Phase 2: Preview</button>
       <button class="tab-btn" data-phase="3a" disabled>⚙️ Phase 3A: Setup</button>
       <button class="tab-btn" data-phase="3b" disabled>🔄 Phase 3B: Batch</button>
     </div>
@@ -669,47 +668,8 @@ Linux: google-chrome --remote-debugging-port=9222
         </div>
         <div class="action-buttons">
           <button class="btn btn-secondary" id="changeFileBtn">Change File</button>
-          <button class="btn btn-primary" id="nextPhase2Btn">Next → Phase 2</button>
+          <button class="btn btn-primary" id="nextPhase3aBtn">Next → Phase 3A</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Phase 2: Preview Data -->
-    <div class="tab-content" id="phase-2">
-      <h2>📋 Review Data</h2>
-      <p class="subtitle">Preview your email data before setting up sessions</p>
-
-      <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 24px;">
-        <div class="stat-box">
-          <div class="session-label">File</div>
-          <div class="stat-value" id="summaryFile">-</div>
-        </div>
-        <div class="stat-box">
-          <div class="session-label">Total Rows</div>
-          <div class="stat-value" id="summaryRows">-</div>
-        </div>
-      </div>
-
-      <div class="data-table">
-        <div class="table-header">
-          <h4 style="margin: 0;">Email Records (first 10)</h4>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 40px">#</th>
-              <th>Email</th>
-              <th>New Domain Email</th>
-            </tr>
-          </thead>
-          <tbody id="tableBody">
-          </tbody>
-        </table>
-      </div>
-
-      <div class="action-buttons">
-        <button class="btn btn-secondary" id="backPhase1Btn">← Back</button>
-        <button class="btn btn-primary" id="nextPhase3aBtn">Next → Phase 3A</button>
       </div>
     </div>
 
@@ -746,7 +706,7 @@ Linux: google-chrome --remote-debugging-port=9222
       <div class="console-output" id="phase3aConsole"></div>
 
       <div class="action-buttons">
-        <button class="btn btn-secondary" id="backPhase2Btn">← Back</button>
+        <button class="btn btn-secondary" id="backPhase1Btn">← Back</button>
         <button class="btn btn-primary" id="nextPhase3bBtn" disabled>Next → Phase 3B</button>
       </div>
     </div>
@@ -854,11 +814,9 @@ Linux: google-chrome --remote-debugging-port=9222
     const continueFromGmailBtn = document.getElementById('continueFromGmailBtn');
     const gmailSessionStatus = document.getElementById('gmailSessionStatus');
 
-    const nextPhase2Btn = document.getElementById('nextPhase2Btn');
     const nextPhase3aBtn = document.getElementById('nextPhase3aBtn');
     const nextPhase3bBtn = document.getElementById('nextPhase3bBtn');
     const backPhase1Btn = document.getElementById('backPhase1Btn');
-    const backPhase2Btn = document.getElementById('backPhase2Btn');
     const backPhase3aBtn = document.getElementById('backPhase3aBtn');
     const startBatchBtn = document.getElementById('startBatchBtn');
     const stopBatchBtn = document.getElementById('stopBatchBtn');
@@ -1181,7 +1139,7 @@ Linux: google-chrome --remote-debugging-port=9222
         fileInfo.style.display = 'block';
         excelLoaded = true;
 
-        document.querySelector('[data-phase="2"]').disabled = false;
+        document.querySelector('[data-phase="3a"]').disabled = false;
       } catch (error) {
         alert(`Upload failed: ${error.message}`);
       }
@@ -1205,12 +1163,6 @@ Linux: google-chrome --remote-debugging-port=9222
       document.querySelector('[data-phase="1"]').disabled = false;
     });
 
-    nextPhase2Btn.addEventListener('click', () => {
-      loadPhase2Data();
-      showPhase('2');
-      document.querySelector('[data-phase="3a"]').disabled = false;
-    });
-
     nextPhase3aBtn.addEventListener('click', () => {
       showPhase('3a');
       loadSessions();
@@ -1222,7 +1174,6 @@ Linux: google-chrome --remote-debugging-port=9222
     });
 
     backPhase1Btn.addEventListener('click', () => showPhase('1'));
-    backPhase2Btn.addEventListener('click', () => showPhase('2'));
     backPhase3aBtn.addEventListener('click', () => showPhase('3a'));
 
     // Session handlers
@@ -1280,32 +1231,6 @@ Linux: google-chrome --remote-debugging-port=9222
       updateSessionStatus();
     }
 
-    async function loadPhase2Data() {
-      try {
-        const response = await fetch('/api/excel-data');
-        const data = await response.json();
-
-        document.getElementById('summaryFile').textContent = data.filename;
-        document.getElementById('summaryRows').textContent = `${data.rowCount} emails`;
-
-        const tbody = document.getElementById('tableBody');
-        tbody.innerHTML = '';
-
-        data.rows.forEach((row, index) => {
-          if (index >= 10) return;
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>${index + 1}</td>
-            <td>${row.email}</td>
-            <td>${row.new_domain_email}</td>
-          `;
-          tbody.appendChild(tr);
-        });
-      } catch (error) {
-        alert(`Error loading data: ${error.message}`);
-      }
-    }
-
     async function loadSessions() {
       try {
         const response = await fetch('/api/sessions/list');
@@ -1341,23 +1266,31 @@ Linux: google-chrome --remote-debugging-port=9222
 
     startBatchBtn.addEventListener('click', async () => {
       try {
-        const response = await fetch('/api/start-batch', {
+        addConsoleLine('\n🚀 STARTING BATCH PROCESSING WITH 3 BROWSERS', 'success', 'phase3bConsole');
+        addConsoleLine('═══════════════════════════════════════════', 'info', 'phase3bConsole');
+        addConsoleLine('📧 Browser 1: Gmail', 'info', 'phase3bConsole');
+        addConsoleLine('🔗 Browser 2: Linked Session (InstAddr)', 'info', 'phase3bConsole');
+        addConsoleLine('🌐 Browser 3: Flipkart Login Page', 'info', 'phase3bConsole');
+        addConsoleLine('⏳ Opening all 3 browsers SIMULTANEOUSLY...', 'info', 'phase3bConsole');
+
+        const response = await fetch('/api/start-batch-with-3-browsers', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionIds: [1] }),
+          body: JSON.stringify({}),
         });
 
         const data = await response.json();
         if (!response.ok) {
           alert(`Error: ${data.error}`);
+          addConsoleLine(`❌ Error: ${data.error}`, 'error', 'phase3bConsole');
           return;
         }
 
         startBatchBtn.style.display = 'none';
         stopBatchBtn.style.display = 'inline-block';
-        addConsoleLine('🚀 Batch processing started', 'info', 'phase3bConsole');
       } catch (error) {
         alert(`Error: ${error.message}`);
+        addConsoleLine(`❌ Error: ${error.message}`, 'error', 'phase3bConsole');
       }
     });
 
